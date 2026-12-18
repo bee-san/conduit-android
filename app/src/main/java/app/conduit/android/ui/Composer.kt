@@ -3,6 +3,7 @@ package app.conduit.android.ui
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.pm.PackageManager
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -90,10 +91,14 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -104,10 +109,12 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.conduit.android.data.Attachment
 import app.conduit.android.data.AttachmentKind
@@ -262,6 +269,50 @@ internal class ComposerTextFieldSync(initialText: String) {
     }
 }
 
+/** Non-focusable popup properties so the attach menu keeps focus on the text field and IME open. */
+internal val AttachMenuPopupProperties = PopupProperties(
+    focusable = false,
+    dismissOnBackPress = false,
+    dismissOnClickOutside = false,
+)
+
+/**
+ * Shared state for the composer's `+` attach menu. Uses `Initial` (top-down) and `Main`
+ * (bottom-up) pointer passes so taps inside the text field or `+` button keep the menu open,
+ * while any other tap in the host screen closes it without interfering with IME window touches.
+ */
+class AttachMenuState {
+    var open by mutableStateOf(false)
+    private var keepOpen = false
+
+    fun toggle() { open = !open }
+    fun close() { open = false }
+
+    /** Marks pointer downs inside this node so [dismissOnOutsideTap] keeps the menu open. */
+    fun keepOpenOnTap(): Modifier = Modifier.pointerInput(this) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Main)
+                if (event.changes.any { it.changedToDownIgnoreConsumed() }) keepOpen = true
+            }
+        }
+    }
+
+    /** Closes the menu on any pointer down in the host tree outside [keepOpenOnTap] nodes. */
+    fun dismissOnOutsideTap(): Modifier = Modifier.pointerInput(this) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (event.changes.any { it.changedToDownIgnoreConsumed() }) {
+                    keepOpen = false
+                    awaitPointerEvent(PointerEventPass.Main)
+                    if (open && !keepOpen) open = false
+                }
+            }
+        }
+    }
+}
+
 /**
  * Full-width frosted/opaque floating composer capsule:
  * integrates `+` attach menu, `ModelChip`, `ContextRing`, `Mic` (tap = dictation, long-press = live voice),
@@ -306,9 +357,17 @@ fun Composer(
     onMoveScreenshotToNewChat: (() -> Unit)? = null,
     /** Incremented to request keyboard focus on the composer field. */
     focusRequestNonce: Int = 0,
+    /** Shared state for the `+` attach popup menu and its host-level outside-tap dismissal. */
+    attachMenu: AttachMenuState = remember { AttachMenuState() },
 ) {
     var focused by remember { mutableStateOf(false) }
     var fullEditorOpen by remember { mutableStateOf(false) }
+    val windowFocused = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(windowFocused) { if (!windowFocused) attachMenu.close() }
+    if (attachMenu.open) {
+        BackHandler(onBack = attachMenu::close)
+    }
+    fun closeAnd(action: () -> Unit): () -> Unit = { attachMenu.close(); action() }
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
     LaunchedEffect(focusRequestNonce) {
@@ -319,6 +378,7 @@ fun Composer(
     }
     val context = LocalContext.current
     val view = LocalView.current
+    val hasCamera = remember(context) { context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }
     val device by ChatDeviceSettings.values.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val stagePaste: (String) -> Unit = { pasted ->
@@ -391,7 +451,8 @@ fun Composer(
                     }
                 }
             },
-            modifier = fieldModifier
+            modifier = attachMenu.keepOpenOnTap()
+                .then(fieldModifier)
                 .focusRequester(focusRequester)
                 .onFocusChanged { focused = it.isFocused },
             textStyle = TextStyle(
@@ -409,7 +470,7 @@ fun Composer(
                 autoCorrectEnabled = device.autocorrect,
                 imeAction = if (device.returnKeySends) ImeAction.Send else ImeAction.Default,
             ),
-            keyboardActions = KeyboardActions(onSend = { onSend() }),
+            keyboardActions = KeyboardActions(onSend = { attachMenu.close(); onSend() }),
             maxLines = 6,
             decorationBox = { inner ->
                 Box(
@@ -479,11 +540,7 @@ fun Composer(
             ) {
                 Box {
                     if (rests) {
-                        AttachButton(
-                            onCamera = pickers.takePhoto,
-                            onPhotoLibrary = pickers.pickPhotos,
-                            onDocument = pickers.pickDocument,
-                        )
+                        AttachButton(attachMenu)
                     }
                 }
                 Box(modifier = Modifier.weight(1f)) {
@@ -512,6 +569,7 @@ fun Composer(
                                 .clip(CircleShape)
                                 .clickable(role = Role.Button) {
                                     Haptics.tap(view)
+                                    attachMenu.close()
                                     fullEditorOpen = true
                                 }
                                 .semantics { contentDescription = tr("Expand full-screen editor") },
@@ -532,25 +590,27 @@ fun Composer(
                             ComposerMicButton(
                                 onTap = {
                                     Haptics.tap(view)
+                                    attachMenu.close()
                                     dictation.onMicTap()
                                 },
                                 onLongPress = {
                                     Haptics.longPress(view)
+                                    attachMenu.close()
                                     onVoice()
                                 },
                             )
                             if (onOpenContext != null) {
                                 ComposerContextRing(
                                     percent = contextPercent,
-                                    onClick = onOpenContext,
+                                    onClick = closeAnd(onOpenContext),
                                 )
                             }
                             if (action == ComposerAction.Stop) {
                                 ComposerActionButton(
                                     action = action,
                                     isSlashCommand = isSlashCommand,
-                                    onTap = onStop,
-                                    onPickChoice = onPickChoice,
+                                    onTap = closeAnd(onStop),
+                                    onPickChoice = { attachMenu.close(); onPickChoice(it) },
                                 )
                             }
                         }
@@ -566,11 +626,7 @@ fun Composer(
                             .padding(start = 6.dp, end = 6.dp, top = 2.dp, bottom = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        AttachButton(
-                            onCamera = pickers.takePhoto,
-                            onPhotoLibrary = pickers.pickPhotos,
-                            onDocument = pickers.pickDocument,
-                        )
+                        AttachButton(attachMenu)
 
                         // Single weighted slot absorbs all free width between "+" and the trailing
                         // actions so ContextRing, Mic, and Send stay flush-right on wide screens
@@ -584,7 +640,7 @@ fun Composer(
                             if (!modelName.isNullOrBlank()) {
                                 ModelChip(
                                     modelName = modelName,
-                                    onClick = { onOpenModelPicker?.invoke() },
+                                    onClick = { attachMenu.close(); onOpenModelPicker?.invoke() },
                                     enabled = onOpenModelPicker != null,
                                 )
                             }
@@ -593,7 +649,7 @@ fun Composer(
                         if (onOpenContext != null) {
                             ComposerContextRing(
                                 percent = contextPercent,
-                                onClick = onOpenContext,
+                                onClick = closeAnd(onOpenContext),
                             )
                         }
 
@@ -601,10 +657,12 @@ fun Composer(
                             ComposerMicButton(
                                 onTap = {
                                     Haptics.tap(view)
+                                    attachMenu.close()
                                     dictation.onMicTap()
                                 },
                                 onLongPress = {
                                     Haptics.longPress(view)
+                                    attachMenu.close()
                                     onVoice()
                                 },
                             )
@@ -618,6 +676,7 @@ fun Composer(
                                 action = action,
                                 isSlashCommand = isSlashCommand,
                                 onTap = {
+                                    attachMenu.close()
                                     when (action) {
                                         ComposerAction.Send -> {
                                             Haptics.tap(view)
@@ -630,12 +689,38 @@ fun Composer(
                                         ComposerAction.Unavailable -> Unit
                                     }
                                 },
-                                onPickChoice = onPickChoice,
+                                onPickChoice = { attachMenu.close(); onPickChoice(it) },
                             )
                         }
                     }
                 }
             }
+        }
+        // Anchor once to the composer capsule so the menu floats above typed text and stays
+        // mounted across resting <-> expanded morphs.
+        ConduitDropdownMenu(
+            expanded = attachMenu.open,
+            onDismissRequest = attachMenu::close,
+            offset = DpOffset(0.dp, (-8).dp),
+            properties = AttachMenuPopupProperties,
+        ) {
+            DropdownMenuItem(
+                text = { Text(tr("Photo library")) },
+                leadingIcon = { Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                onClick = { attachMenu.close(); pickers.pickPhotos() },
+            )
+            if (hasCamera) {
+                DropdownMenuItem(
+                    text = { Text(tr("Camera")) },
+                    leadingIcon = { Icon(Icons.Rounded.PhotoCamera, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    onClick = { attachMenu.close(); pickers.takePhoto() },
+                )
+            }
+            DropdownMenuItem(
+                text = { Text(tr("Document or file")) },
+                leadingIcon = { Icon(Icons.Rounded.AttachFile, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                onClick = { attachMenu.close(); pickers.pickDocument() },
+            )
         }
     }
 
@@ -902,69 +987,40 @@ fun ComposerAttachmentChip(
 }
 
 @Composable
-private fun AttachButton(
-    onCamera: () -> Unit,
-    onPhotoLibrary: () -> Unit,
-    onDocument: () -> Unit,
-) {
-    var open by remember { mutableStateOf(false) }
-    val context = LocalContext.current
+private fun AttachButton(attachMenu: AttachMenuState) {
     val view = LocalView.current
     val reduceMotion = rememberReduceMotion()
-    val hasCamera = remember(context) {
-        context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
-    }
     val interactionSource = remember { MutableInteractionSource() }
-    Box {
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .then(attachMenu.keepOpenOnTap())
+            .conduitPressable(interactionSource = interactionSource, reduceMotion = reduceMotion)
+            .clip(CircleShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(bounded = true, color = ConduitColors.Accent.copy(alpha = 0.16f)),
+                role = Role.Button,
+                onClick = {
+                    Haptics.tap(view)
+                    attachMenu.toggle()
+                },
+            )
+            .semantics { contentDescription = tr("Add attachment") },
+        contentAlignment = Alignment.Center,
+    ) {
         Box(
             modifier = Modifier
-                .size(44.dp)
-                .conduitPressable(interactionSource = interactionSource, reduceMotion = reduceMotion)
+                .size(32.dp)
                 .clip(CircleShape)
-                .clickable(
-                    interactionSource = interactionSource,
-                    indication = ripple(bounded = true, color = ConduitColors.Accent.copy(alpha = 0.16f)),
-                    role = Role.Button,
-                    onClick = {
-                        Haptics.tap(view)
-                        open = true
-                    },
-                )
-                .semantics { contentDescription = tr("Add attachment") },
+                .background(ConduitColors.Accent.copy(alpha = 0.12f)),
             contentAlignment = Alignment.Center,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .background(ConduitColors.Accent.copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = null,
-                    tint = ConduitColors.Accent,
-                    modifier = Modifier.size(19.dp),
-                )
-            }
-        }
-        ConduitDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(
-                text = { Text(tr("Photo library")) },
-                leadingIcon = { Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                onClick = { open = false; onPhotoLibrary() },
-            )
-            if (hasCamera) {
-                DropdownMenuItem(
-                    text = { Text(tr("Camera")) },
-                    leadingIcon = { Icon(Icons.Rounded.PhotoCamera, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                    onClick = { open = false; onCamera() },
-                )
-            }
-            DropdownMenuItem(
-                text = { Text(tr("Document or file")) },
-                leadingIcon = { Icon(Icons.Rounded.AttachFile, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                onClick = { open = false; onDocument() },
+            Icon(
+                imageVector = Icons.Rounded.Add,
+                contentDescription = null,
+                tint = ConduitColors.Accent,
+                modifier = Modifier.size(19.dp),
             )
         }
     }

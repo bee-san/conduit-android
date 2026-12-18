@@ -496,6 +496,8 @@ fun ChatScreen(
     var modelPickerOpen by remember { mutableStateOf(false) }
     var botScreenOpen by rememberSaveable { mutableStateOf(false) }
     var workspaceOpen by remember { mutableStateOf(false) }
+    val attachMenu = remember(viewModel) { AttachMenuState() }
+    LaunchedEffect(voiceOpen) { if (voiceOpen) attachMenu.close() }
     var viewer by remember { mutableStateOf<ViewerRequest?>(null) }
     var dismissedError by remember(state.error) { mutableStateOf(false) }
 
@@ -980,7 +982,7 @@ fun ChatScreen(
     }
 
     ConduitBackdrop(drifts = true, glowTint = backdropGlowTint) {
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize().then(attachMenu.dismissOnOutsideTap())) {
             val besideWidth = ConduitReadableWidth.besideChatWidth(maxWidth)
             val isWide = besideWidth != null
             val showTrailingWorkPanel = isWide && workPanelOpen && isBotChat && workstreamsEnabled
@@ -1733,6 +1735,7 @@ fun ChatScreen(
                                 null
                             },
                             focusRequestNonce = focusComposerNonce,
+                            attachMenu = attachMenu,
                         )
                     }
                 }

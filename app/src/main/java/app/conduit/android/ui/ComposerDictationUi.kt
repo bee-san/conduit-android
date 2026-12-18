@@ -40,6 +40,7 @@ import app.conduit.android.voice.ComposerDictation
 import app.conduit.android.voice.ComposerDictationService
 import app.conduit.android.voice.DictationCustomWords
 import app.conduit.android.voice.DictationDraftSession
+import app.conduit.android.voice.DictationEngine
 import app.conduit.android.voice.DictationException
 
 private class DraftSessionHolder(var active: DictationDraftSession? = null)
@@ -65,8 +66,8 @@ fun rememberComposerDictation(
     onError: (String) -> Unit,
 ): ComposerDictationController {
     val context = LocalContext.current
-    val app = context.applicationContext as app.conduit.android.ConduitApp
-    val service = remember { ComposerDictationService(context) { app.voiceBackend } }
+    val app = context.applicationContext as? app.conduit.android.ConduitApp
+    val service = remember { ComposerDictationService(context) { app?.voiceBackend } }
     val sessionHolder = remember(service) { DraftSessionHolder() }
     val latestText = rememberUpdatedState(text)
     val latestChange = rememberUpdatedState(onTextChange)
@@ -107,7 +108,7 @@ fun rememberComposerDictation(
         }
         service.onFailure = { message -> latestError.value(message) }
         try {
-            service.start(token, DictationCustomWords.load(context), app.voicePrefs.dictationEngine)
+            service.start(token, DictationCustomWords.load(context), app?.voicePrefs?.dictationEngine ?: DictationEngine.Android)
         } catch (e: DictationException) {
             if (sessionHolder.active === session) sessionHolder.active = null
             latestError.value(e.message ?: tr("Dictation isn't available right now."))
