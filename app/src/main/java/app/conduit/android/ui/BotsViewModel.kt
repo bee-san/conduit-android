@@ -357,6 +357,9 @@ class BotsViewModel(
     /** The pictures being fetched or fetched already for the roster's current `has_avatar` set. */
     private val pictureRequested = HashSet<String>()
 
+    /** The roster shown is the saved one: the first live roster reads its pictures again. */
+    private var showingSaved = false
+
     /** Whether this Hermes injects the bot-to-bot protocol into every session itself. */
     private var serverInjectsProtocol = false
 
@@ -368,6 +371,7 @@ class BotsViewModel(
         // The saved roster shows at once; the live one replaces it once the socket opens.
         rosterDashboard()?.let { rosterCache?.loadBots(it) }?.let { saved ->
             _state.update { it.copy(roster = saved.bots, loading = false) }
+            showingSaved = true
             loadPictures(saved.bots)
         }
         // A saved sign-in's socket opens later: load again once it reopens.
@@ -390,6 +394,8 @@ class BotsViewModel(
         }
         viewModelScope.launch {
             _state.update { it.copy(loading = it.roster.isEmpty(), loadFailed = false) }
+            // Read before the request: a dashboard switch while it is out must not file this roster under the new one.
+            val dashboard = rosterDashboard()
             try {
                 val snapshot = connection.botRoster()
                 _state.update {
@@ -397,7 +403,12 @@ class BotsViewModel(
                     else it.copy(roster = snapshot.bots, loading = false, unsupported = false)
                 }
                 if (snapshot != null) {
-                    rosterDashboard()?.let { rosterCache?.saveBots(it, snapshot) }
+                    dashboard?.let { rosterCache?.saveBots(it, snapshot) }
+                    // A stale saved picture's background re-read may have failed offline.
+                    if (showingSaved) {
+                        showingSaved = false
+                        pictureRequested.clear()
+                    }
                     serverInjectsProtocol = snapshot.supportsBotProtocol
                     loadPictures(snapshot.bots)
                     recomputeStatuses()
@@ -610,9 +621,11 @@ class BotsViewModel(
 
     private suspend fun afterWrite() {
         // The roster read again so what was written shows.
+        val dashboard = rosterDashboard()
         try {
             connection.botRoster()?.let { snapshot ->
                 _state.update { it.copy(roster = snapshot.bots) }
+                dashboard?.let { rosterCache?.saveBots(it, snapshot) }
                 loadPictures(snapshot.bots)
                 onBotsIndexed?.invoke(snapshot.bots)
             }
