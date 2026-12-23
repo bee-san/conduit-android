@@ -19,11 +19,17 @@ import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.MicOff
 import androidx.compose.material.icons.rounded.CallEnd
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TooltipAnchorPosition
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -49,6 +56,7 @@ import app.conduit.android.data.tr
 import app.conduit.android.data.trf
 import app.conduit.android.ui.theme.ConduitColors
 import app.conduit.android.ui.theme.ConduitGlassSurface
+import app.conduit.android.ui.theme.ConduitSpacing
 import app.conduit.android.voice.LiveCall
 import app.conduit.android.voice.LiveCalls
 import app.conduit.android.voice.VoiceState
@@ -77,11 +85,11 @@ fun LiveCallBar(calls: LiveCalls, onReturn: () -> Unit, modifier: Modifier = Mod
         cornerRadius = 20.dp,
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .padding(horizontal = ConduitSpacing.MD, vertical = ConduitSpacing.XS)
             .offset { IntOffset(0, lift.roundToInt()) },
     ) {
         Row(
-            modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            modifier = Modifier.padding(start = ConduitSpacing.MD, end = ConduitSpacing.XS, top = ConduitSpacing.XS, bottom = ConduitSpacing.XS),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
@@ -96,9 +104,9 @@ fun LiveCallBar(calls: LiveCalls, onReturn: () -> Unit, modifier: Modifier = Mod
                             lift = 0f
                         },
                     )
-                    .clickable(onClickLabel = tr("Return to call"), onClick = onReturn),
+                    .clickable(onClickLabel = tr("Return to call"), role = Role.Button, onClick = onReturn),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(ConduitSpacing.SM),
             ) {
                 Icon(
                     ConduitIcons.Waveform,
@@ -126,23 +134,28 @@ fun LiveCallBar(calls: LiveCalls, onReturn: () -> Unit, modifier: Modifier = Mod
                 }
             }
             val muted = controller.isMicrophonePaused
-            IconButton(onClick = calls::toggleMute, enabled = !failed) {
-                Icon(
-                    if (muted) Icons.Outlined.MicOff else Icons.Outlined.Mic,
-                    contentDescription = if (muted) tr("Unmute microphone") else tr("Mute microphone"),
-                    tint = ConduitColors.TextPrimary,
-                    modifier = Modifier.size(22.dp),
-                )
+            val muteLabel = if (muted) tr("Unmute microphone") else tr("Mute microphone")
+            IconTooltip(muteLabel) {
+                IconButton(onClick = calls::toggleMute, enabled = !failed) {
+                    Icon(
+                        if (muted) Icons.Outlined.MicOff else Icons.Outlined.Mic,
+                        contentDescription = muteLabel,
+                        tint = ConduitColors.TextPrimary.copy(alpha = if (failed) 0.4f else 1f),
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             }
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clickable { calls.end() }
-                    .semantics { contentDescription = tr("End call") },
-                contentAlignment = Alignment.Center,
-            ) {
-                Surface(shape = CircleShape, color = ConduitColors.Destructive, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Rounded.CallEnd, contentDescription = null, tint = Color.White, modifier = Modifier.padding(8.dp))
+            IconTooltip(tr("End call")) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clickable(role = Role.Button) { calls.end() }
+                        .semantics { contentDescription = tr("End call") },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Surface(shape = CircleShape, color = ConduitColors.Destructive, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Rounded.CallEnd, contentDescription = null, tint = Color.White, modifier = Modifier.padding(ConduitSpacing.SM))
+                    }
                 }
             }
         }
@@ -150,6 +163,18 @@ fun LiveCallBar(calls: LiveCalls, onReturn: () -> Unit, modifier: Modifier = Mod
 }
 
 private val RESTORE_DISTANCE = 32.dp
+
+/** Names an icon-only button on press-and-hold, hover and keyboard focus. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun IconTooltip(label: String, button: @Composable () -> Unit) {
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+        tooltip = { PlainTooltip { Text(label) } },
+        state = rememberTooltipState(),
+        content = button,
+    )
+}
 
 /** [call]'s length, once a second while [ticking]. */
 @Composable

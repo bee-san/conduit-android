@@ -102,6 +102,7 @@ import app.conduit.android.voice.VoiceConversationController
 import app.conduit.android.voice.VoiceMode
 import app.conduit.android.voice.VoiceState
 import app.conduit.android.voice.VoiceStatusCopy
+import app.conduit.android.voice.history.VoiceCallEngine
 import app.conduit.android.voice.live.GeminiLiveConversationController
 import app.conduit.android.voice.live.GeminiLiveInstructions
 import app.conduit.android.voice.live.LocalLiveConversationController
@@ -500,19 +501,20 @@ private fun VoiceCallScreen(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ConduitGlassControl(
-                onClick = onMinimise ?: onClose,
-                cornerRadius = 22.dp,
-                modifier = Modifier
-                    .size(44.dp)
-                    .semantics { contentDescription = if (onMinimise != null) tr("Minimize call") else tr("Close") },
-            ) {
-                Icon(
-                    imageVector = if (onMinimise != null) ConduitIcons.ChevronDown else ConduitIcons.Xmark,
-                    contentDescription = null,
-                    tint = ConduitColors.TextSecondary,
-                    modifier = Modifier.size(18.dp),
-                )
+            val leaveLabel = if (onMinimise != null) tr("Minimize call") else tr("Close")
+            IconTooltip(leaveLabel) {
+                ConduitGlassControl(
+                    onClick = onMinimise ?: onClose,
+                    cornerRadius = 22.dp,
+                    modifier = Modifier.size(44.dp).semantics { contentDescription = leaveLabel },
+                ) {
+                    Icon(
+                        imageVector = if (onMinimise != null) ConduitIcons.ChevronDown else ConduitIcons.Xmark,
+                        contentDescription = null,
+                        tint = ConduitColors.TextSecondary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
             Column(
                 modifier = Modifier
@@ -570,6 +572,7 @@ private fun VoiceCallScreen(
                     statusTitle = statusTitle,
                     statusDetail = statusDetail,
                     transcript = transcript,
+                    engine = VoiceCallEngine.of(voiceMode),
                     visualText = controller.visualText,
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -807,6 +810,8 @@ private fun CallTranscriptPane(
     statusTitle: String,
     statusDetail: String,
     transcript: List<CallTranscriptEntry>,
+    /** Null for Classic, the one mode whose Close ends the conversation. */
+    engine: VoiceCallEngine?,
     visualText: String,
     modifier: Modifier = Modifier,
 ) {
@@ -862,7 +867,8 @@ private fun CallTranscriptPane(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = tr("Your conversation also continues in chat. Close ends this voice session."),
+                    text = if (engine == null) tr("Your conversation also continues in chat. Close ends this voice session.")
+                    else tr("What you and the assistant say will appear here."),
                     color = ConduitColors.TextSecondary,
                     fontSize = 13.sp,
                     lineHeight = 18.sp,
@@ -878,7 +884,7 @@ private fun CallTranscriptPane(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                items(transcript, key = { it.id }) { CallTranscriptBubble(it) }
+                items(transcript, key = { it.id }) { CallTranscriptBubble(it, spokenLine(it, engine)) }
                 if (visualText.isNotEmpty()) {
                     item(key = "visual_text") {
                         ConduitGlassSurface(
@@ -910,9 +916,19 @@ private fun CallTranscriptPane(
     }
 }
 
+/** What TalkBack reads for a line, whose speaker is otherwise only its side and colour (iOS `VoiceChatCallTranscriptSheet.label`). */
+internal fun spokenLine(entry: CallTranscriptEntry, engine: VoiceCallEngine?): String = when {
+    entry.isUser -> trf("You: %s", entry.text)
+    engine == VoiceCallEngine.GeminiLive -> trf("Gemini: %s", entry.text)
+    engine == VoiceCallEngine.QwenLive -> trf("Qwen: %s", entry.text)
+    engine == VoiceCallEngine.GptLive -> trf("GPT-Live: %s", entry.text)
+    engine == VoiceCallEngine.GrokLive -> trf("Grok: %s", entry.text)
+    else -> trf("Hermes: %s", entry.text)
+}
+
 /** One spoken line, in the call's transcript and a saved call's. */
 @Composable
-internal fun CallTranscriptBubble(entry: CallTranscriptEntry) {
+internal fun CallTranscriptBubble(entry: CallTranscriptEntry, spoken: String) {
     Box(
         modifier = Modifier.fillMaxWidth(),
         contentAlignment = if (entry.isUser) Alignment.CenterEnd else Alignment.CenterStart,
@@ -923,6 +939,7 @@ internal fun CallTranscriptBubble(entry: CallTranscriptEntry) {
             fontSize = 15.sp,
             lineHeight = 21.sp,
             modifier = Modifier
+                .semantics { contentDescription = spoken }
                 .widthIn(max = 320.dp)
                 .background((if (entry.isUser) ConduitColors.Accent else ConduitColors.Aura).copy(alpha = 0.16f), RoundedCornerShape(18.dp))
                 .padding(horizontal = 14.dp, vertical = 10.dp),

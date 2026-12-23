@@ -6,6 +6,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -39,6 +41,7 @@ class ComposerVoiceButtonUiTest {
     private var action by mutableStateOf(ComposerAction.Unavailable)
     private var attachMenu = AttachMenuState()
     private var voiceClicks = 0
+    private var callRunning by mutableStateOf(false)
 
     @Before @After fun resetStrings() { AppStrings.resolver = null }
 
@@ -65,10 +68,24 @@ class ComposerVoiceButtonUiTest {
                     onRemoveReply = {},
                     onOpenContext = {},
                     onVoice = { voiceClicks++ },
+                    callRunning = callRunning,
                     attachMenu = attachMenu,
                 )
             }
         }
+    }
+
+    @Test fun `during a call dictation is off and the Voice button goes back to it`() {
+        mount()
+        micButton().assertIsEnabled()
+        composeRule.runOnIdle { callRunning = true }
+        micButton().assertIsNotEnabled()
+        voiceButton().assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Return to call").performClick()
+        composeRule.runOnIdle { assertEquals(1, voiceClicks) }
+        composeRule.runOnIdle { callRunning = false }
+        micButton().assertIsEnabled()
+        voiceButton().assertIsDisplayed()
     }
 
     @Test fun `resting composer shows one-tap Voice button beside mic without overlap`() {

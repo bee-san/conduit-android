@@ -81,7 +81,7 @@ data class VoiceTags(
 )
 
 /** A kept call's transcript, as its card in the chat opens it. */
-data class VoiceChatCall(val callId: String, val turns: List<VoiceResumeTurn>)
+data class VoiceChatCall(val callId: String, val engine: VoiceCallEngine?, val turns: List<VoiceResumeTurn>)
 
 sealed class VoiceHistoryException(message: String) : IOException(message) {
     /** The plugin is missing or predates the voice routes, or Hermes has no store it can write. */
@@ -160,7 +160,7 @@ class VoiceHistoryApi(private val request: DashboardRequest) {
                 else -> null
             }
         }
-        return VoiceChatCall(callId, turns).takeIf { turns.isNotEmpty() }
+        return VoiceChatCall(callId, VoiceCallEngine.of(call["engine"].text()), turns).takeIf { turns.isNotEmpty() }
     }
 
     /** The stored summary of a saved call's older turns; null when there is none yet. */

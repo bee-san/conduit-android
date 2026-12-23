@@ -142,11 +142,11 @@ class VoiceHistoryApiTest {
         val host = FakeVoiceHost {
             """{"ok":true,"calls":[
                 {"call_id":"other","turns":[{"role":"user","text":"not this one"}]},
-                {"call_id":"c1","turns":[{"role":"user","text":" Hi "},{"role":"assistant","text":"Hello"},{"role":"tool","text":"x"},{"role":"user","text":" "}]}]}"""
+                {"call_id":"c1","engine":"grok-live","turns":[{"role":"user","text":" Hi "},{"role":"assistant","text":"Hello"},{"role":"tool","text":"x"},{"role":"user","text":" "}]}]}"""
         }
         val api = VoiceHistoryApi(host)
         assertEquals(
-            VoiceChatCall("c1", listOf(VoiceResumeTurn(true, "Hi"), VoiceResumeTurn(false, "Hello"))),
+            VoiceChatCall("c1", VoiceCallEngine.GrokLive, listOf(VoiceResumeTurn(true, "Hi"), VoiceResumeTurn(false, "Hello"))),
             api.chatCall("tip", "c1", "default"),
         )
         assertEquals(listOf("chat_id" to "tip", "call_id" to "c1"), host.requests.single().query)

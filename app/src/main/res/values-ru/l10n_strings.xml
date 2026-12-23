@@ -432,6 +432,7 @@
     <string name="l_2a4d562b1d9a" formatted="false">"Вкладки"</string>
     <string name="l_2a5201a196c7" formatted="false">"Вы реагируете на них днём"</string>
     <string name="l_2a8ae5e82908" formatted="false">"Переместить позже"</string>
+    <string name="l_2a900a77a6ce" formatted="false">"Здесь появится то, что говорите вы и ассистент."</string>
     <string name="l_2ab4ddae3906" formatted="false">"Завершить звонок и переключиться?"</string>
     <string name="l_2aea4fbf0fd4" formatted="false">"Сохранить в «Файлы»"</string>
     <string name="l_2af00e23c480" formatted="false">"Запустить сейчас"</string>
@@ -584,6 +585,7 @@
     <string name="l_389554673091" formatted="false">"Kanban"</string>
     <string name="l_389d413d6697" formatted="false">"Только этого хоста"</string>
     <string name="l_38cbef4f71fa" formatted="false">"Уведомления называют чат, проект, задание по расписанию или рабочий поток, откуда они пришли, и бота, но не показывают, что сказал Hermes."</string>
+    <string name="l_38e8f2405627" formatted="false">"GPT-Live: %s"</string>
     <string name="l_38ff9cf646f7" formatted="false">"Папка недоступна"</string>
     <string name="l_393c1060d556" formatted="false">"Новая категория…"</string>
     <string name="l_395ad9d64828" formatted="false">"Проверить сертификат этого сервера"</string>
@@ -659,6 +661,7 @@
     <string name="l_40bef7570dd2" formatted="false">"Оставить пустым"</string>
     <string name="l_40cd315bd470" formatted="false">"Другое…"</string>
     <string name="l_4146ceec94f1" formatted="false">"Делегирование в чатах"</string>
+    <string name="l_415fe60cafae" formatted="false">"Hermes: %s"</string>
     <string name="l_416dd611ca66" formatted="false">"Загрузка из Hermes…"</string>
     <string name="l_417814b1a163" formatted="false">"Вызов…"</string>
     <string name="l_41826c683184" formatted="false">"Сильное влияние"</string>
@@ -1283,6 +1286,7 @@
     <string name="l_816c52fd2bdd" formatted="false">"Нет"</string>
     <string name="l_817165feea39" formatted="false">"Ваша речь отправляется в Hermes."</string>
     <string name="l_81744b31e55f" formatted="false">"Показать доступные слэш-команды"</string>
+    <string name="l_8197909d0973" formatted="false">"Qwen: %s"</string>
     <string name="l_81a28c556196" formatted="false">"Запускает рецензента команды /review."</string>
     <string name="l_81a4948353d3" formatted="false">"Не удалось завершить ответ Hermes."</string>
     <string name="l_81a844d32817" formatted="false">"Настройки доски"</string>
@@ -1347,6 +1351,7 @@
     <string name="l_87e1c08a6190" formatted="false">"%s передаёт это: %s."</string>
     <string name="l_8801e97f4a3f" formatted="false">"Использует инструмент"</string>
     <string name="l_8807c2b3fd0f" formatted="false">"Выключить"</string>
+    <string name="l_8821550ef039" formatted="false">"Grok: %s"</string>
     <string name="l_882ff39bbfa3" formatted="false">"Будильники и таймеры"</string>
     <string name="l_885e8d9c749d" formatted="false">"%s превышает %s МБ — столько принимает комната."</string>
     <string name="l_886cbff9d9df" formatted="false">"Приоритет"</string>
@@ -1425,6 +1430,7 @@
     <string name="l_8f8dde3b2fd6" formatted="false">"Спрашиваю %s…"</string>
     <string name="l_8f937028824a" formatted="false">"Grok Live недоступен на этом сервере Hermes: %s"</string>
     <string name="l_8f9e2614e124" formatted="false">"Это устройство не может сканировать коды."</string>
+    <string name="l_8fd8fed896da" formatted="false">"Вы: %s"</string>
     <string name="l_8fe4468cfeca" formatted="false">"⚠️ Ошибка цели псевдонима: %s"</string>
     <string name="l_9001ac2d5ce1" formatted="false">"Установить Conduit для компьютера"</string>
     <string name="l_90104a2d3d6c" formatted="false">"Hermes не получил этот ответ."</string>
@@ -2395,6 +2401,7 @@
     <string name="l_ef0b8488af1f" formatted="false">"Ваш дашборд Hermes запущен?"</string>
     <string name="l_ef7ec816998a" formatted="false">"Хранить в"</string>
     <string name="l_ef8eb6f258b7" formatted="false">"Слишком незначительно, чтобы сообщать"</string>
+    <string name="l_ef946fb94649" formatted="false">"Gemini: %s"</string>
     <string name="l_ef98a0943623" formatted="false">"Из звонка на Watch"</string>
     <string name="l_efb27fe98e88" formatted="false">"Разрешить %s координировать"</string>
     <string name="l_efc007a393f6" formatted="false">"Сохранить"</string>

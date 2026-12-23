@@ -424,6 +424,7 @@
     <string name="l_2a4d562b1d9a" formatted="false">"Onglets"</string>
     <string name="l_2a5201a196c7" formatted="false">"Vous y donnez suite en milieu de journée"</string>
     <string name="l_2a8ae5e82908" formatted="false">"Reculer"</string>
+    <string name="l_2a900a77a6ce" formatted="false">"Ce que vous et l'assistant dites apparaîtra ici."</string>
     <string name="l_2ab4ddae3906" formatted="false">"Terminer l'appel et changer ?"</string>
     <string name="l_2aea4fbf0fd4" formatted="false">"Enregistrer dans Fichiers"</string>
     <string name="l_2af00e23c480" formatted="false">"Exécuter maintenant"</string>
@@ -575,6 +576,7 @@
     <string name="l_389554673091" formatted="false">"Kanban"</string>
     <string name="l_389d413d6697" formatted="false">"Cet hôte uniquement"</string>
     <string name="l_38cbef4f71fa" formatted="false">"Les notifications indiquent la discussion, le projet, la tâche planifiée ou le chantier d’où elles viennent, et le bot, sans ce que Hermes a dit."</string>
+    <string name="l_38e8f2405627" formatted="false">"GPT-Live : %s"</string>
     <string name="l_38ff9cf646f7" formatted="false">"Dossier indisponible"</string>
     <string name="l_393c1060d556" formatted="false">"Nouvelle catégorie…"</string>
     <string name="l_395ad9d64828" formatted="false">"Vérifier le certificat de ce serveur"</string>
@@ -649,6 +651,7 @@
     <string name="l_40bef7570dd2" formatted="false">"Laisser vide"</string>
     <string name="l_40cd315bd470" formatted="false">"Autre chose…"</string>
     <string name="l_4146ceec94f1" formatted="false">"Délégation dans les discussions"</string>
+    <string name="l_415fe60cafae" formatted="false">"Hermes : %s"</string>
     <string name="l_416dd611ca66" formatted="false">"Chargement depuis Hermes…"</string>
     <string name="l_417814b1a163" formatted="false">"Appel en cours…"</string>
     <string name="l_41826c683184" formatted="false">"Effet fort"</string>
@@ -1265,6 +1268,7 @@
     <string name="l_816c52fd2bdd" formatted="false">"Non"</string>
     <string name="l_817165feea39" formatted="false">"Envoi de votre parole à Hermes."</string>
     <string name="l_81744b31e55f" formatted="false">"Afficher les commandes slash disponibles"</string>
+    <string name="l_8197909d0973" formatted="false">"Qwen : %s"</string>
     <string name="l_81a28c556196" formatted="false">"Exécute le relecteur de la commande /review."</string>
     <string name="l_81a4948353d3" formatted="false">"Un tour de Hermes n'a pas pu aboutir."</string>
     <string name="l_81a844d32817" formatted="false">"Réglages du tableau"</string>
@@ -1328,6 +1332,7 @@
     <string name="l_87e1c08a6190" formatted="false">"%s a confié ceci à %s."</string>
     <string name="l_8801e97f4a3f" formatted="false">"Utilise un outil"</string>
     <string name="l_8807c2b3fd0f" formatted="false">"Désactiver"</string>
+    <string name="l_8821550ef039" formatted="false">"Grok : %s"</string>
     <string name="l_882ff39bbfa3" formatted="false">"Alarmes et minuteurs"</string>
     <string name="l_885e8d9c749d" formatted="false">"%s dépasse les %s Mo qu'accepte un salon."</string>
     <string name="l_886cbff9d9df" formatted="false">"Priorité"</string>
@@ -1404,6 +1409,7 @@
     <string name="l_8f8dde3b2fd6" formatted="false">"Question à %s…"</string>
     <string name="l_8f937028824a" formatted="false">"Grok Live n'est pas disponible sur ce serveur Hermes : %s"</string>
     <string name="l_8f9e2614e124" formatted="false">"Cet appareil ne peut pas scanner de codes."</string>
+    <string name="l_8fd8fed896da" formatted="false">"Vous : %s"</string>
     <string name="l_8fe4468cfeca" formatted="false">"⚠️ Échec de la cible de l'alias : %s"</string>
     <string name="l_9001ac2d5ce1" formatted="false">"Obtenir Conduit pour ordinateur"</string>
     <string name="l_90104a2d3d6c" formatted="false">"Hermes n'a pas reçu cette réponse."</string>
@@ -2363,6 +2369,7 @@
     <string name="l_ef0b8488af1f" formatted="false">"Votre tableau de bord Hermes est-il en cours d'exécution ?"</string>
     <string name="l_ef7ec816998a" formatted="false">"Garder dans"</string>
     <string name="l_ef8eb6f258b7" formatted="false">"Trop mineur pour être signalé"</string>
+    <string name="l_ef946fb94649" formatted="false">"Gemini : %s"</string>
     <string name="l_ef98a0943623" formatted="false">"D’un appel sur la Watch"</string>
     <string name="l_efb27fe98e88" formatted="false">"Laisser %s coordonner"</string>
     <string name="l_efc007a393f6" formatted="false">"Enregistrer"</string>

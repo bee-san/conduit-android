@@ -81,6 +81,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
@@ -347,6 +348,8 @@ fun Composer(
     onOpenContext: (() -> Unit)? = null,
     /** Tapping the resting [VoiceButton] opens the live voice conversation in this chat. */
     onVoice: () -> Unit = { comingSoon() },
+    /** A call has the microphone: no dictation, and the [VoiceButton] goes back to it. */
+    callRunning: Boolean = false,
     modifier: Modifier = Modifier,
     /** Active model name shown in the expanded composer's ModelChip when available. */
     modelName: String? = null,
@@ -604,6 +607,7 @@ fun Composer(
                                             attachMenu.close()
                                             dictation.onMicTap()
                                         },
+                                        enabled = !callRunning,
                                     )
                                     if (onOpenContext != null) {
                                         ComposerContextRing(
@@ -666,6 +670,7 @@ fun Composer(
                                             attachMenu.close()
                                             dictation.onMicTap()
                                         },
+                                        enabled = !callRunning,
                                     )
                                 }
 
@@ -731,6 +736,7 @@ fun Composer(
                         attachMenu.close()
                         onVoice()
                     },
+                    label = if (callRunning) tr("Return to call") else tr("Voice"),
                 )
             }
         }
@@ -1091,6 +1097,7 @@ private fun ModelChip(
 @Composable
 private fun ComposerMicButton(
     onClick: () -> Unit,
+    enabled: Boolean = true,
 ) {
     val reduceMotion = rememberReduceMotion()
     val interaction = remember { MutableInteractionSource() }
@@ -1103,9 +1110,11 @@ private fun ComposerMicButton(
             .clickable(
                 interactionSource = interaction,
                 indication = ripple(bounded = true, color = ConduitColors.TextPrimary.copy(alpha = 0.12f)),
+                enabled = enabled,
                 role = Role.Button,
                 onClick = onClick,
             )
+            .alpha(if (enabled) 1f else 0.4f)
             .semantics { contentDescription = tr("Dictate") },
         contentAlignment = Alignment.Center,
     ) {
@@ -1427,7 +1436,7 @@ fun ReplyReferenceChip(
  * matching the tab bar's main action circle with five static waveform bars.
  */
 @Composable
-fun VoiceButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun VoiceButton(onClick: () -> Unit, modifier: Modifier = Modifier, label: String = tr("Voice")) {
     val isDark = AppearanceSettings.isDark
     val reduceMotion = rememberReduceMotion()
     val interactionSource = remember { MutableInteractionSource() }
@@ -1453,7 +1462,7 @@ fun VoiceButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
                 role = Role.Button,
                 onClick = onClick,
             )
-            .semantics { contentDescription = tr("Voice") },
+            .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
         V2VoiceBars(color = iconColor, animating = false)

@@ -408,6 +408,7 @@
     <string name="l_2a4d562b1d9a" formatted="false">"Tab"</string>
     <string name="l_2a5201a196c7" formatted="false">"Anda menindaklanjutinya di siang hari"</string>
     <string name="l_2a8ae5e82908" formatted="false">"Pindahkan ke belakang"</string>
+    <string name="l_2a900a77a6ce" formatted="false">"Apa yang Anda dan asisten ucapkan akan muncul di sini."</string>
     <string name="l_2ab4ddae3906" formatted="false">"Akhiri panggilan dan beralih?"</string>
     <string name="l_2aea4fbf0fd4" formatted="false">"Simpan ke File"</string>
     <string name="l_2af00e23c480" formatted="false">"Jalankan sekarang"</string>
@@ -557,6 +558,7 @@
     <string name="l_389554673091" formatted="false">"Kanban"</string>
     <string name="l_389d413d6697" formatted="false">"Hanya host ini"</string>
     <string name="l_38cbef4f71fa" formatted="false">"Pemberitahuan menyebut obrolan, proyek, tugas terjadwal, atau alur kerja asalnya, serta bot-nya, tanpa isi ucapan Hermes."</string>
+    <string name="l_38e8f2405627" formatted="false">"GPT-Live: %s"</string>
     <string name="l_38ff9cf646f7" formatted="false">"Folder tidak tersedia"</string>
     <string name="l_393c1060d556" formatted="false">"Kategori Baru…"</string>
     <string name="l_395ad9d64828" formatted="false">"Periksa sertifikat server ini"</string>
@@ -629,6 +631,7 @@
     <string name="l_40bef7570dd2" formatted="false">"Biarkan kosong"</string>
     <string name="l_40cd315bd470" formatted="false">"Jawaban lain…"</string>
     <string name="l_4146ceec94f1" formatted="false">"Delegasi di obrolan"</string>
+    <string name="l_415fe60cafae" formatted="false">"Hermes: %s"</string>
     <string name="l_416dd611ca66" formatted="false">"Memuat dari Hermes…"</string>
     <string name="l_417814b1a163" formatted="false">"Memanggil…"</string>
     <string name="l_41826c683184" formatted="false">"Pengaruh besar"</string>
@@ -1229,6 +1232,7 @@
     <string name="l_816c52fd2bdd" formatted="false">"Tidak"</string>
     <string name="l_817165feea39" formatted="false">"Mengirim ucapan Anda ke Hermes."</string>
     <string name="l_81744b31e55f" formatted="false">"Tampilkan perintah slash yang tersedia"</string>
+    <string name="l_8197909d0973" formatted="false">"Qwen: %s"</string>
     <string name="l_81a28c556196" formatted="false">"Menjalankan peninjau untuk perintah /review."</string>
     <string name="l_81a4948353d3" formatted="false">"Giliran Hermes tidak dapat diselesaikan."</string>
     <string name="l_81a844d32817" formatted="false">"Pengaturan Papan"</string>
@@ -1290,6 +1294,7 @@
     <string name="l_87e1c08a6190" formatted="false">"%s memberikan ini ke %s."</string>
     <string name="l_8801e97f4a3f" formatted="false">"Menggunakan alat"</string>
     <string name="l_8807c2b3fd0f" formatted="false">"Matikan"</string>
+    <string name="l_8821550ef039" formatted="false">"Grok: %s"</string>
     <string name="l_882ff39bbfa3" formatted="false">"Alarm dan timer"</string>
     <string name="l_885e8d9c749d" formatted="false">"%s melebihi batas %s MB yang diterima ruang."</string>
     <string name="l_886cbff9d9df" formatted="false">"Prioritas"</string>
@@ -1362,6 +1367,7 @@
     <string name="l_8f8dde3b2fd6" formatted="false">"Bertanya ke %s…"</string>
     <string name="l_8f937028824a" formatted="false">"Grok Live tidak tersedia di server Hermes ini: %s"</string>
     <string name="l_8f9e2614e124" formatted="false">"Perangkat ini tidak dapat memindai kode."</string>
+    <string name="l_8fd8fed896da" formatted="false">"Anda: %s"</string>
     <string name="l_8fe4468cfeca" formatted="false">"⚠️ Target alias gagal: %s"</string>
     <string name="l_9001ac2d5ce1" formatted="false">"Dapatkan Conduit untuk desktop"</string>
     <string name="l_90104a2d3d6c" formatted="false">"Hermes tidak menerima jawaban itu."</string>
@@ -2299,6 +2305,7 @@
     <string name="l_ef0b8488af1f" formatted="false">"Apakah dasbor Hermes Anda berjalan?"</string>
     <string name="l_ef7ec816998a" formatted="false">"Simpan di"</string>
     <string name="l_ef8eb6f258b7" formatted="false">"Terlalu kecil untuk disampaikan"</string>
+    <string name="l_ef946fb94649" formatted="false">"Gemini: %s"</string>
     <string name="l_ef98a0943623" formatted="false">"Dari panggilan Watch"</string>
     <string name="l_efb27fe98e88" formatted="false">"Biarkan %s mengoordinasikan"</string>
     <string name="l_efc007a393f6" formatted="false">"Simpan"</string>

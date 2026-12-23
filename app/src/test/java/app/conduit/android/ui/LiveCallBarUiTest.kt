@@ -2,12 +2,18 @@ package app.conduit.android.ui
 
 import android.app.Application
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import app.conduit.android.data.AppStrings
 import app.conduit.android.data.ChatIds
 import app.conduit.android.data.OutboxStorage
@@ -91,6 +97,18 @@ class LiveCallBarUiTest {
         composeRule.onNodeWithContentDescription("End call").performClick()
         composeRule.runOnIdle { assertNull(calls.current) }
         composeRule.onNodeWithContentDescription("End call").assertDoesNotExist()
+    }
+
+    @Test fun `every control in it is a button to TalkBack, and says its name on press-and-hold`() {
+        showCall()
+        composeRule.runOnIdle { calls.minimise() }
+        val isButton = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)
+        composeRule.onNodeWithText("Gemini Live", substring = true).assert(isButton)
+        for (name in listOf("Mute microphone", "End call")) {
+            composeRule.onNodeWithContentDescription(name).assert(isButton).performTouchInput { longClick() }
+            composeRule.onNodeWithText(name).assertIsDisplayed()
+        }
+        composeRule.runOnIdle { assertNotNull("holding End call only names it", calls.current) }
     }
 
     @Test fun `a call that stopped says so and can still be opened or ended`() {

@@ -1885,6 +1885,7 @@ fun ChatScreen(
                             contextPercent = contextMeter.percent,
                             onOpenContext = { contextSheetOpen = true },
                             onVoice = openVoice,
+                            callRunning = liveCalls?.current != null,
                             modelName = activeModel ?: if (connectionStatus.connected) tr("Model") else null,
                             onOpenModelPicker = { modelPickerOpen = true },
                             pendingScreenshot = pendingScreenshot,
@@ -2130,7 +2131,7 @@ fun ChatScreen(
     }
 
     openedCall?.let { link ->
-        conduitApp?.voiceCalls?.let { VoiceCallTranscriptDialog(link, it, onDismiss = { openedCall = null }) }
+        conduitApp?.voiceCalls?.let { VoiceCallTranscriptSheet(link, it, onDismiss = { openedCall = null }) }
     }
 
     if (voiceOpen) key(chatCall) {

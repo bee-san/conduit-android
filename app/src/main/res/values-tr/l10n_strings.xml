@@ -416,6 +416,7 @@
     <string name="l_2a4d562b1d9a" formatted="false">"Sekmeler"</string>
     <string name="l_2a5201a196c7" formatted="false">"Bunlarla gün ortasında ilgileniyorsun"</string>
     <string name="l_2a8ae5e82908" formatted="false">"Geriye taşı"</string>
+    <string name="l_2a900a77a6ce" formatted="false">"Sizin ve asistanın söyledikleri burada görünecek."</string>
     <string name="l_2ab4ddae3906" formatted="false">"Arama bitirilip geçilsin mi?"</string>
     <string name="l_2aea4fbf0fd4" formatted="false">"Dosyalar'a Kaydet"</string>
     <string name="l_2af00e23c480" formatted="false">"Şimdi çalıştır"</string>
@@ -566,6 +567,7 @@
     <string name="l_389554673091" formatted="false">"Kanban"</string>
     <string name="l_389d413d6697" formatted="false">"Yalnızca bu ana makine"</string>
     <string name="l_38cbef4f71fa" formatted="false">"Bildirimler geldikleri sohbeti, projeyi, zamanlanmış görevi veya iş akışını ve botu gösterir, Hermes’in söylediklerini göstermez."</string>
+    <string name="l_38e8f2405627" formatted="false">"GPT-Live: %s"</string>
     <string name="l_38ff9cf646f7" formatted="false">"Klasör kullanılamıyor"</string>
     <string name="l_393c1060d556" formatted="false">"Yeni Kategori…"</string>
     <string name="l_395ad9d64828" formatted="false">"Bu sunucunun sertifikasını denetle"</string>
@@ -639,6 +641,7 @@
     <string name="l_40bef7570dd2" formatted="false">"Boş bırak"</string>
     <string name="l_40cd315bd470" formatted="false">"Başka bir şey…"</string>
     <string name="l_4146ceec94f1" formatted="false">"Sohbetlerde devretme"</string>
+    <string name="l_415fe60cafae" formatted="false">"Hermes: %s"</string>
     <string name="l_416dd611ca66" formatted="false">"Hermes'ten yükleniyor…"</string>
     <string name="l_417814b1a163" formatted="false">"Çaldırılıyor…"</string>
     <string name="l_41826c683184" formatted="false">"Güçlü etki"</string>
@@ -1247,6 +1250,7 @@
     <string name="l_816c52fd2bdd" formatted="false">"Hayır"</string>
     <string name="l_817165feea39" formatted="false">"Konuşmanız Hermes'e gönderiliyor."</string>
     <string name="l_81744b31e55f" formatted="false">"Kullanılabilir eğik çizgi komutlarını göster"</string>
+    <string name="l_8197909d0973" formatted="false">"Qwen: %s"</string>
     <string name="l_81a28c556196" formatted="false">"/review komutunun inceleyicisini çalıştırır."</string>
     <string name="l_81a4948353d3" formatted="false">"Bir Hermes turu tamamlanamadı."</string>
     <string name="l_81a844d32817" formatted="false">"Pano Ayarları"</string>
@@ -1309,6 +1313,7 @@
     <string name="l_87e1c08a6190" formatted="false">"%s bunu %s adlı üyeye verdi."</string>
     <string name="l_8801e97f4a3f" formatted="false">"Bir araç kullanıyor"</string>
     <string name="l_8807c2b3fd0f" formatted="false">"Kapat"</string>
+    <string name="l_8821550ef039" formatted="false">"Grok: %s"</string>
     <string name="l_882ff39bbfa3" formatted="false">"Alarmlar ve zamanlayıcılar"</string>
     <string name="l_885e8d9c749d" formatted="false">"%s, bir odanın kabul ettiği %s MB sınırından büyük."</string>
     <string name="l_886cbff9d9df" formatted="false">"Öncelik"</string>
@@ -1383,6 +1388,7 @@
     <string name="l_8f8dde3b2fd6" formatted="false">"%s adlı bota soruluyor…"</string>
     <string name="l_8f937028824a" formatted="false">"Grok Live bu Hermes sunucusunda kullanılamıyor: %s"</string>
     <string name="l_8f9e2614e124" formatted="false">"Bu cihaz kod tarayamıyor."</string>
+    <string name="l_8fd8fed896da" formatted="false">"Siz: %s"</string>
     <string name="l_8fe4468cfeca" formatted="false">"⚠️ Takma ad hedefi başarısız oldu: %s"</string>
     <string name="l_9001ac2d5ce1" formatted="false">"Masaüstü için Conduit edinin"</string>
     <string name="l_90104a2d3d6c" formatted="false">"Hermes bu yanıtı almadı."</string>
@@ -2331,6 +2337,7 @@
     <string name="l_ef0b8488af1f" formatted="false">"Hermes paneliniz çalışıyor mu?"</string>
     <string name="l_ef7ec816998a" formatted="false">"Saklanacak yer"</string>
     <string name="l_ef8eb6f258b7" formatted="false">"Söylenecek kadar önemli değil"</string>
+    <string name="l_ef946fb94649" formatted="false">"Gemini: %s"</string>
     <string name="l_ef98a0943623" formatted="false">"Watch aramasından"</string>
     <string name="l_efb27fe98e88" formatted="false">"%s koordine etsin"</string>
     <string name="l_efc007a393f6" formatted="false">"Kaydet"</string>
