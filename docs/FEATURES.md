@@ -642,6 +642,21 @@ The picker reads the session's active model from `session.resume`,
 made before `session.create` finishes, and shows a notice when a mid-turn
 switch is deferred until the current reply finishes.
 
+**Pinned and recent** leads the list: the models you pinned, in the order you
+pinned them, then up to three you switched between lately. Long-press any model
+to pin or unpin it, or use the pin button on a pinned or recent row. Tap a
+provider's name to fold its models; it stays folded the next time you open the
+picker. A search matches every word against model and provider names, so
+`sonnet openrouter` finds one provider's Sonnet, and it looks inside folded
+providers too.
+
+**Edit** hides providers and models you never use. **Show all** and **Hide all**
+act on the provider's listed models, so after a search they change only the
+matches. A hidden model leaves the list, the search and **Pinned and recent**,
+but keeps its pin and comes back with it when you show it again. Pins, recent models, folded providers and
+hidden models are kept on the phone, per dashboard, and are removed with the
+dashboard. They only affect this picker, not the model menus in Settings.
+
 ### In-chat notices
 
 Hermes `notification.show` events appear as muted in-chat rows (`info`,

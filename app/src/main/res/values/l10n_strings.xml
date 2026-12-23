@@ -116,6 +116,7 @@
     <string name="l_087241529c46" formatted="false">"Compress this conversation context"</string>
     <string name="l_087a99e61e3f" formatted="false">"Qwen Live credentials stay on your Hermes server (DASHSCOPE_API_KEY), which mints a short-lived token for each call."</string>
     <string name="l_0883f13dea8f" formatted="false">"The room was renamed."</string>
+    <string name="l_088c4ac92ba8" formatted="false">"Hide all"</string>
     <string name="l_08a139a9bf51" formatted="false">"Run without asking"</string>
     <string name="l_08cdfcd5e675" formatted="false">"Calls you"</string>
     <string name="l_08de98d81472" formatted="false">"Microphone paused"</string>
@@ -421,6 +422,7 @@
     <string name="l_1fd266c217d7" formatted="false">"All Categories"</string>
     <string name="l_1fdd30c672f3" formatted="false">"From a blueprint"</string>
     <string name="l_1fdd452ac5d9" formatted="false">"Put off until tomorrow. It comes back as new then."</string>
+    <string name="l_1fe59390acc1" formatted="false">"Visible"</string>
     <string name="l_20089565f1b2" formatted="false">"You act on them in the morning"</string>
     <string name="l_200e35e2302e" formatted="false">"Open %s"</string>
     <string name="l_200ea2b23dd6_few" formatted="false">"%s tokens"</string>
@@ -709,6 +711,7 @@
     <string name="l_3653a4fc5c9a" formatted="false">"Updates available: %s"</string>
     <string name="l_368940f8731a" formatted="false">"What this room is for, in one line"</string>
     <string name="l_36902b6e0f20" formatted="false">"After thumbs up"</string>
+    <string name="l_36af87ae53e7" formatted="false">"All providers are hidden. Tap Edit to restore one."</string>
     <string name="l_36b7ef64b255" formatted="false">"A call rang instead"</string>
     <string name="l_36c22cd09cda" formatted="false">"Saved places (%s/%s)"</string>
     <string name="l_36c7e588c385" formatted="false">"Auto-archive stale chats"</string>
@@ -1443,6 +1446,7 @@
     <string name="l_7121a7a21079" formatted="false">"Delete conversation?"</string>
     <string name="l_7130903853c3" formatted="false">"Last synced"</string>
     <string name="l_7139e91de654" formatted="false">"Your speech server refused the call: %s"</string>
+    <string name="l_7141e4351250" formatted="false">"Pinned and recent"</string>
     <string name="l_7143b3c206b7" formatted="false">"Checking the hub for updates…"</string>
     <string name="l_7165203eda3e" formatted="false">"Seconds a question from Hermes waits for your answer before Hermes goes on without one. 0 means no limit."</string>
     <string name="l_716ab159a842" formatted="false">"%s’s work"</string>
@@ -1608,6 +1612,7 @@
     <string name="l_7f50b3916b9d" formatted="false">"Names and terms dictation should expect, written the way you want them. Hermes uses the words in its own speech to text settings (stt.prompt), not this list."</string>
     <string name="l_7faf1e75d05b" formatted="false">"Subagents have no fallback."</string>
     <string name="l_7fafe94e3d4c" formatted="false">"Responding"</string>
+    <string name="l_7fda81df9325" formatted="false">"Hiding a provider preserves its individual model choices. These filters stay on this device."</string>
     <string name="l_80071cd75107" formatted="false">"Maps"</string>
     <string name="l_80281406a2fb" formatted="false">"Photo library"</string>
     <string name="l_802c4ae3355f" formatted="false">"You said too late"</string>
@@ -1682,6 +1687,7 @@
     <string name="l_85574785d4e8" formatted="false">"%s is using the screen"</string>
     <string name="l_85626bf195b6" formatted="false">"Hermes sent a profile the app can't read."</string>
     <string name="l_8577cafbeb48" formatted="false">"Add attachment"</string>
+    <string name="l_857ea555c1a3" formatted="false">"Pin %s"</string>
     <string name="l_85a7de6e2705" formatted="false">"Star"</string>
     <string name="l_85e1094606d6" formatted="false">"New Board…"</string>
     <string name="l_85efce01b3b3" formatted="false">"Not helpful"</string>
@@ -2083,6 +2089,7 @@
     <string name="l_a56961d6ca74" formatted="false">"· stopped"</string>
     <string name="l_a56ac0171b8c" formatted="false">"Browse with a copy of the host's default Chromium browser profile, including its logins."</string>
     <string name="l_a56aea2f7f0f" formatted="false">"Push transport"</string>
+    <string name="l_a5851d2eeefe" formatted="false">"Search providers or models"</string>
     <string name="l_a588d9225187" formatted="false">"Allow Microphone and Speech Recognition for Conduit in Settings to use a wake phrase."</string>
     <string name="l_a58ddf50c5ea" formatted="false">"Width"</string>
     <string name="l_a58ffb48a6cf" formatted="false">"The report passed over it"</string>
@@ -3139,6 +3146,7 @@
     <string name="l_f83cc9942f62" formatted="false">"Mute microphone"</string>
     <string name="l_f8405a8bd0aa" formatted="false">"Check chats now"</string>
     <string name="l_f8492cc1deac" formatted="false">"Sign In"</string>
+    <string name="l_f84f50acb32b" formatted="false">"Unpin %s"</string>
     <string name="l_f86b9ddb43a9" formatted="false">"Compress Now"</string>
     <string name="l_f888ba72367c" formatted="false">"Pulse reminded me: %s\n\nIt came up in the work on a Kanban task. Find the task on the board, and if it's stuck, get it going again."</string>
     <string name="l_f8921877e876" formatted="false">"Hermes wants to run a shortcut"</string>

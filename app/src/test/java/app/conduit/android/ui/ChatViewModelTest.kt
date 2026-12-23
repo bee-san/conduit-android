@@ -10,6 +10,7 @@ import app.conduit.android.data.HermesInboxItem
 import app.conduit.android.data.HermesInboxListResponse
 import app.conduit.android.data.HermesInboxStore
 import app.conduit.android.data.ModelInfo
+import app.conduit.android.data.ModelQuickPick
 import app.conduit.android.data.ModelSwitchOutcome
 import app.conduit.android.data.ProfileModelDefaults
 import app.conduit.android.data.ProviderInfo
@@ -2045,6 +2046,61 @@ class ChatViewModelTest {
         conn.emitEvent(StreamEvent.SessionRuntime(live, model = "custom/unlisted", fromUsage = true))
         advanceUntilIdle()
         assertEquals("anthropic", vm.modelState.value.provider)
+    }
+
+    @Test
+    fun `modelSwitches reports each model Hermes accepts with the one left`() = runTest(dispatcher) {
+        val sonnet = ModelQuickPick("anthropic", "claude-sonnet-4")
+        val opus = ModelQuickPick("anthropic", "claude-opus-4")
+        val conn = FakeConnection().apply {
+            modelDefaultsResult = anthropicDefaults()
+            setSessionModelHandler = { _, _, model, confirmed -> ModelSwitchOutcome(model, confirmRequired = !confirmed) }
+        }
+        val vm = ChatViewModel(conn, ids)
+        val switches = mutableListOf<ModelSwitch>()
+        val job = launch { vm.modelSwitches.collect { switches += it } }
+        advanceUntilIdle()
+
+        // Neither a reasoning change nor a switch still waiting for a yes is a switch.
+        vm.selectReasoning("high")
+        advanceUntilIdle()
+        vm.selectModel("anthropic", "claude-opus-4")
+        advanceUntilIdle()
+        assertTrue(switches.isEmpty())
+
+        vm.confirmPendingModel()
+        advanceUntilIdle()
+        assertEquals(listOf(ModelSwitch(to = opus, from = sonnet)), switches)
+
+        // A switch that waits for the running reply counts too.
+        conn.setSessionModelHandler = { _, _, model, _ -> ModelSwitchOutcome(model, deferred = true) }
+        vm.selectModel("anthropic", "claude-sonnet-4")
+        advanceUntilIdle()
+        assertEquals(ModelSwitch(to = sonnet, from = opus), switches.last())
+        assertEquals(2, switches.size)
+        job.cancel()
+
+        // A model picked before the chat exists counts once Hermes takes it, here after a reconnect.
+        val gate = CompletableDeferred<Unit>()
+        val newChat = FakeConnection().apply {
+            createSessionGate = gate
+            createSessionResult = ChatIds(live = "live-fresh", stored = "stored-fresh")
+            modelDefaultsResult = anthropicDefaults()
+            setSessionModelError = RpcSocketClosedException("socket down")
+        }
+        val newVm = ChatViewModel.forNew(newChat)
+        switches.clear()
+        val newJob = launch { newVm.modelSwitches.collect { switches += it } }
+        runCurrent()
+        newVm.selectModel("anthropic", "claude-opus-4")
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertTrue(switches.isEmpty())
+        newChat.setSessionModelError = null
+        newChat.emitReconnected()
+        advanceUntilIdle()
+        assertEquals(listOf(ModelSwitch(to = opus, from = sonnet)), switches)
+        newJob.cancel()
     }
 
     @Test

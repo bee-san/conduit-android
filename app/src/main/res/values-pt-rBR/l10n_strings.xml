@@ -87,6 +87,7 @@
     <string name="l_08668849999c" formatted="false">"Limite do resultado de delegados"</string>
     <string name="l_087241529c46" formatted="false">"Comprimir o contexto desta conversa"</string>
     <string name="l_0883f13dea8f" formatted="false">"A sala foi renomeada."</string>
+    <string name="l_088c4ac92ba8" formatted="false">"Ocultar todos"</string>
     <string name="l_08a139a9bf51" formatted="false">"Executar sem perguntar"</string>
     <string name="l_08cdfcd5e675" formatted="false">"Liga para você"</string>
     <string name="l_08de98d81472" formatted="false">"Microfone pausado"</string>
@@ -318,6 +319,7 @@
     <string name="l_1fd266c217d7" formatted="false">"Todas as categorias"</string>
     <string name="l_1fdd30c672f3" formatted="false">"De um modelo"</string>
     <string name="l_1fdd452ac5d9" formatted="false">"Adiado até amanhã. Ele volta como novo nessa hora."</string>
+    <string name="l_1fe59390acc1" formatted="false">"Visível"</string>
     <string name="l_20089565f1b2" formatted="false">"Você age sobre elas de manhã"</string>
     <string name="l_200e35e2302e" formatted="false">"Abrir %s"</string>
     <string name="l_200ea2b23dd6_many" formatted="false">"%s de tokens"</string>
@@ -529,6 +531,7 @@
     <string name="l_3653a4fc5c9a" formatted="false">"Atualizações disponíveis: %s"</string>
     <string name="l_368940f8731a" formatted="false">"Para que serve esta sala, em uma linha"</string>
     <string name="l_36902b6e0f20" formatted="false">"Após polegares para cima"</string>
+    <string name="l_36af87ae53e7" formatted="false">"Todos os provedores estão ocultos. Toque em Editar para restaurar um."</string>
     <string name="l_36b7ef64b255" formatted="false">"Uma chamada tocou no lugar"</string>
     <string name="l_36c7e588c385" formatted="false">"Arquivar automaticamente conversas paradas"</string>
     <string name="l_36c88e57ae24" formatted="false">"Escolha pelo menos um dia."</string>
@@ -1073,6 +1076,7 @@
     <string name="l_710ea31c1844" formatted="false">"Delegação"</string>
     <string name="l_7121a7a21079" formatted="false">"Apagar conversa?"</string>
     <string name="l_7139e91de654" formatted="false">"Seu servidor de voz recusou a chamada: %s"</string>
+    <string name="l_7141e4351250" formatted="false">"Fixados e recentes"</string>
     <string name="l_7143b3c206b7" formatted="false">"Verificando atualizações no hub…"</string>
     <string name="l_7165203eda3e" formatted="false">"Segundos que uma pergunta do Hermes espera sua resposta antes de o Hermes seguir sem ela. 0 significa sem limite."</string>
     <string name="l_716ab159a842" formatted="false">"Trabalho de %s"</string>
@@ -1186,6 +1190,7 @@
     <string name="l_7f3b4044a746" formatted="false">"Cartões “%s”"</string>
     <string name="l_7f50b3916b9d" formatted="false">"Nomes e termos que o ditado deve esperar, escritos do jeito que você quer. O Hermes usa as palavras das próprias configurações de fala para texto (stt.prompt), não esta lista."</string>
     <string name="l_7fafe94e3d4c" formatted="false">"Respondendo"</string>
+    <string name="l_7fda81df9325" formatted="false">"Ocultar um provedor preserva as escolhas de modelo dele. Estes filtros ficam neste aparelho."</string>
     <string name="l_80071cd75107" formatted="false">"Mapas"</string>
     <string name="l_802c4ae3355f" formatted="false">"Você disse que foi tarde demais"</string>
     <string name="l_8031a0d2159c" formatted="false">"Igual a %s"</string>
@@ -1248,6 +1253,7 @@
     <string name="l_854556fd305a_other" formatted="false">"%s precisam de você"</string>
     <string name="l_8557083c097b" formatted="false">"A compressão continua em segundo plano; a transcrição será atualizada quando ela terminar."</string>
     <string name="l_85574785d4e8" formatted="false">"%s está usando a tela"</string>
+    <string name="l_857ea555c1a3" formatted="false">"Fixar %s"</string>
     <string name="l_85a7de6e2705" formatted="false">"Favoritar"</string>
     <string name="l_85e1094606d6" formatted="false">"Novo Quadro…"</string>
     <string name="l_85f7196e2af1" formatted="false">"Ao mesmo tempo"</string>
@@ -1552,6 +1558,7 @@
     <string name="l_a56516589a39" formatted="false">"Não adicionado"</string>
     <string name="l_a56961d6ca74" formatted="false">"· interrompido"</string>
     <string name="l_a56ac0171b8c" formatted="false">"Navegar com uma cópia do perfil padrão do navegador Chromium do host, incluindo os logins."</string>
+    <string name="l_a5851d2eeefe" formatted="false">"Buscar provedores ou modelos"</string>
     <string name="l_a588d9225187" formatted="false">"Permita Microfone e Reconhecimento de Fala para o Conduit em Ajustes para usar uma frase de ativação."</string>
     <string name="l_a58ddf50c5ea" formatted="false">"Largura"</string>
     <string name="l_a58ffb48a6cf" formatted="false">"O relatório passou por cima disso"</string>
@@ -2338,6 +2345,7 @@
     <string name="l_f7f1997c6cd1" formatted="false">"Sessão"</string>
     <string name="l_f83cc9942f62" formatted="false">"Silenciar microfone"</string>
     <string name="l_f8492cc1deac" formatted="false">"Fazer Login"</string>
+    <string name="l_f84f50acb32b" formatted="false">"Desafixar %s"</string>
     <string name="l_f86b9ddb43a9" formatted="false">"Comprimir agora"</string>
     <string name="l_f888ba72367c" formatted="false">"O Pulse me lembrou: %s\n\nIsso surgiu no trabalho de uma tarefa do Kanban. Encontre a tarefa no quadro e, se estiver travada, coloque-a para andar de novo."</string>
     <string name="l_f8921877e876" formatted="false">"O Hermes quer executar um atalho"</string>

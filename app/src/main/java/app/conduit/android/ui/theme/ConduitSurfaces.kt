@@ -585,24 +585,28 @@ fun ConduitSectionHeader(
             )
             Spacer(Modifier.width(4.dp))
         }
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelLarge,
-            color = ConduitColors.TextSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.semantics { heading() },
-        )
-        if (count != null) {
-            Spacer(Modifier.width(6.dp))
+        // A long title is cut short instead of pushing the count and [trailing] off the row.
+        Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = count.toString(),
-                style = MaterialTheme.typography.labelMedium.tabularNumbers(),
-                color = ConduitColors.TextTertiary,
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                color = ConduitColors.TextSecondary,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .semantics { heading() },
             )
+            if (count != null) {
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = count.toString(),
+                    style = MaterialTheme.typography.labelMedium.tabularNumbers(),
+                    color = ConduitColors.TextTertiary,
+                    maxLines = 1,
+                )
+            }
         }
-        Spacer(Modifier.weight(1f))
         if (trailing != null) {
             trailing()
         }

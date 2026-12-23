@@ -18,6 +18,10 @@ class ModelPickerPrefsTest {
         aliases: List<String> = emptyList(),
     ) = ProviderInfo(name, models.toList(), displayName, aliases)
 
+    private fun ModelQuickPicks.togglePin(slug: String, model: String) = togglePin(provider(slug), model)
+
+    private fun ModelQuickPicks.isPinned(slug: String, model: String) = isPinned(provider(slug), model)
+
     // --- visibility ---
 
     @Test
@@ -91,6 +95,27 @@ class ModelPickerPrefsTest {
         assertTrue(visibility.hiddenModels.contains("hidden\u001Fx"))
     }
 
+    @Test
+    fun `hiding a list of models leaves other providers alone and can be undone`() {
+        val visibility = ModelVisibility()
+            .setModelHidden("anthropic", "claude", true)
+            .setModelsHidden("OpenAI", listOf("gpt-5", "gpt-4"), true)
+        assertEquals(setOf("anthropic\u001Fclaude", "openai\u001Fgpt-5", "openai\u001Fgpt-4"), visibility.hiddenModels)
+
+        val shown = visibility.setModelsHidden("openai", listOf("gpt-5", "gpt-4"), false)
+        assertEquals(setOf("anthropic\u001Fclaude"), shown.hiddenModels)
+    }
+
+    @Test
+    fun `folding a provider is remembered apart from hiding it`() {
+        val folded = ModelVisibility().toggleCollapsed(" OpenAI ")
+        assertTrue(folded.isCollapsed("openai"))
+        assertFalse(folded.isCollapsed("anthropic"))
+        assertFalse(folded.isProviderHidden("openai"))
+        assertEquals(folded, ModelPickerPrefs.decodeVisibility(ModelPickerPrefs.encodeVisibility(folded)))
+        assertEquals(ModelVisibility(), folded.toggleCollapsed("openai"))
+    }
+
     // --- quick picks ---
 
     @Test
@@ -111,7 +136,7 @@ class ModelPickerPrefsTest {
     }
 
     @Test
-    fun `recordSwitch puts from then to newest first and handles null or equal picks`() {
+    fun `recordSwitch puts the model switched to first, the one left next, and handles null or equal picks`() {
         val a = ModelQuickPick("openai", "a")
         val b = ModelQuickPick("OpenAI", "b")
         val pinned = listOf(ModelQuickPick("anthropic", "claude"))
@@ -125,7 +150,7 @@ class ModelPickerPrefsTest {
         assertEquals(listOf(a), fromSame.recent)
 
         val switched = fromNull.recordSwitch(b, a)
-        assertEquals(listOf(a, b), switched.recent)
+        assertEquals(listOf(b, a), switched.recent)
         assertEquals(pinned, switched.pinned)
     }
 
@@ -136,7 +161,7 @@ class ModelPickerPrefsTest {
 
         val deduped = picks.recordSwitch(to = existing[4], from = existing[1])
         assertEquals(
-            listOf("m2", "m5", "m1", "m3", "m4", "m6", "m7", "m8"),
+            listOf("m5", "m2", "m1", "m3", "m4", "m6", "m7", "m8"),
             deduped.recent.map { it.model },
         )
 
@@ -145,7 +170,7 @@ class ModelPickerPrefsTest {
             from = ModelQuickPick("p", "new-from"),
         )
         assertEquals(
-            listOf("new-from", "new-to", "m1", "m2", "m3", "m4", "m5", "m6"),
+            listOf("new-to", "new-from", "m1", "m2", "m3", "m4", "m5", "m6"),
             capped.recent.map { it.model },
         )
         assertEquals(8, capped.recent.size)
@@ -175,10 +200,13 @@ class ModelPickerPrefsTest {
     }
 
     @Test
-    fun `recentRows excludes pinned and current entries and caps at three`() {
+    fun `recentRows excludes pinned, current and unlisted entries and caps at three`() {
+        val listed = provider("p", *listOf("r1", "pin", "cur", "r2", "r3", "r4").map { model(it) }.toTypedArray())
         val pinned = ModelQuickPick("p", "pin")
         val recent = listOf(
             ModelQuickPick("p", "r1"),
+            ModelQuickPick("p", "gone"),
+            ModelQuickPick("removed", "r1"),
             pinned,
             ModelQuickPick("p", "cur"),
             ModelQuickPick("p", "r2"),
@@ -189,9 +217,32 @@ class ModelPickerPrefsTest {
 
         assertEquals(
             listOf("r1", "r2", "r3"),
-            picks.recentRows(ModelQuickPick("P", "cur")).map { it.model },
+            picks.recentRows(listOf(listed), ModelQuickPick("P", "cur")).map { it.model.id },
         )
         assertEquals(3, ModelQuickPicks.RECENT_SHOWN)
+    }
+
+    @Test
+    fun `pinnedRows keeps pin order and provider, and skips models the list lacks`() {
+        val openrouter = provider("openrouter", model("opus"), model("sonnet"), aliases = listOf("custom:openrouter"))
+        val zai = provider("zai", model("glm"), model("opus"))
+        val picks = ModelQuickPicks()
+            .togglePin("zai", "glm")
+            .togglePin("zai", "gone")
+            .togglePin("custom:openrouter", "sonnet")
+            .togglePin("openrouter", "opus")
+
+        assertEquals(
+            listOf("zai" to "glm", "openrouter" to "sonnet", "openrouter" to "opus"),
+            picks.pinnedRows(listOf(openrouter, zai)).map { it.provider.name to it.model.id },
+        )
+        // A pin saved under an alias is that row's own, and unpins with it.
+        assertTrue(picks.isPinned(openrouter, "sonnet"))
+        assertFalse(picks.togglePin(openrouter, "sonnet").isPinned(openrouter, "sonnet"))
+        // A model hidden with Edit stays pinned but isn't shown.
+        val visibility = ModelVisibility().setProviderHidden("openrouter", true)
+        assertEquals(listOf("glm"), picks.pinnedRows(visibility.visible(listOf(openrouter, zai))).map { it.model.id })
+        assertTrue(picks.isPinned("openrouter", "opus"))
     }
 
     // --- search ---
@@ -268,13 +319,14 @@ class ModelPickerPrefsTest {
     }
 
     @Test
-    fun `typed id accepts custom multi word ids and rejects listed or blank ids`() {
+    fun `typed id accepts one unlisted word and rejects listed, blank or multi word ids`() {
         val providers = listOf(
             provider("openai", model("openai/gpt-oss:20b"), model("gpt-5")),
         )
 
         assertEquals("custom/model", modelSearchTypedID("  custom/model  ", providers))
-        assertEquals("my custom:20b", modelSearchTypedID("  my custom:20b ", providers))
+        // A model id never has a space (iOS `modelSearchTypedID`), so several words are only a search.
+        assertNull(modelSearchTypedID("  my custom:20b ", providers))
         assertNull(modelSearchTypedID("  GPT-5 ", providers))
         assertNull(modelSearchTypedID("  openai/gpt-oss:20b ", providers))
         assertNull(modelSearchTypedID("   ", providers))

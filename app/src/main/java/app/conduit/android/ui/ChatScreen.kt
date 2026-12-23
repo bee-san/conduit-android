@@ -533,6 +533,7 @@ fun ChatScreen(
     val activeDashboardId = remember(conduitApp, connectionStatus.connected, allPendingScreenshots, resolvedIds) {
         runCatching { conduitApp?.dashboardRegistry?.activeId() }.getOrNull()
     }
+    val modelChoices = rememberModelPickerChoices(viewModel, activeDashboardId)
     val pendingScreenshotEntry = remember(allPendingScreenshots, resolvedIds, activeDashboardId) {
         val ids = viewModel.trackedSessionIds()
         allPendingScreenshots.lastOrNull { it.dashboardId == activeDashboardId && it.sessionId in ids }
@@ -1988,7 +1989,7 @@ fun ChatScreen(
     }
 
     if (modelPickerOpen) {
-        ChatModelPickerSheet(viewModel = viewModel, onDismiss = { modelPickerOpen = false })
+        ChatModelPickerSheet(viewModel = viewModel, choices = modelChoices, onDismiss = { modelPickerOpen = false })
     }
 
     modelState.confirmPrompt?.let { prompt ->

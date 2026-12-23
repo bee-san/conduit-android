@@ -83,6 +83,7 @@
     <string name="l_08668849999c" formatted="false">"Batas hasil delegasi"</string>
     <string name="l_087241529c46" formatted="false">"Padatkan konteks percakapan ini"</string>
     <string name="l_0883f13dea8f" formatted="false">"Ruang telah diganti namanya."</string>
+    <string name="l_088c4ac92ba8" formatted="false">"Sembunyikan semua"</string>
     <string name="l_08a139a9bf51" formatted="false">"Jalankan tanpa bertanya"</string>
     <string name="l_08cdfcd5e675" formatted="false">"Meneleponmu"</string>
     <string name="l_08de98d81472" formatted="false">"Mikrofon dijeda"</string>
@@ -306,6 +307,7 @@
     <string name="l_1fd266c217d7" formatted="false">"Semua kategori"</string>
     <string name="l_1fdd30c672f3" formatted="false">"Dari cetak biru"</string>
     <string name="l_1fdd452ac5d9" formatted="false">"Ditunda sampai besok. Kartu ini kembali sebagai baru saat itu."</string>
+    <string name="l_1fe59390acc1" formatted="false">"Terlihat"</string>
     <string name="l_20089565f1b2" formatted="false">"Anda menindaklanjutinya di pagi hari"</string>
     <string name="l_200e35e2302e" formatted="false">"Buka %s"</string>
     <string name="l_200ea2b23dd6_other" formatted="false">"%s token"</string>
@@ -511,6 +513,7 @@
     <string name="l_3653a4fc5c9a" formatted="false">"Pembaruan tersedia: %s"</string>
     <string name="l_368940f8731a" formatted="false">"Untuk apa ruang ini, dalam satu baris"</string>
     <string name="l_36902b6e0f20" formatted="false">"Setelah jempol ke atas"</string>
+    <string name="l_36af87ae53e7" formatted="false">"Semua penyedia disembunyikan. Ketuk Edit untuk memulihkan salah satunya."</string>
     <string name="l_36b7ef64b255" formatted="false">"Panggilan berdering sebagai gantinya"</string>
     <string name="l_36c7e588c385" formatted="false">"Arsipkan otomatis chat yang tidak aktif"</string>
     <string name="l_36c88e57ae24" formatted="false">"Pilih setidaknya satu hari."</string>
@@ -1039,6 +1042,7 @@
     <string name="l_710ea31c1844" formatted="false">"Delegasi"</string>
     <string name="l_7121a7a21079" formatted="false">"Hapus percakapan?"</string>
     <string name="l_7139e91de654" formatted="false">"Server suara Anda menolak panggilan: %s"</string>
+    <string name="l_7141e4351250" formatted="false">"Disematkan dan terbaru"</string>
     <string name="l_7143b3c206b7" formatted="false">"Memeriksa pembaruan di hub…"</string>
     <string name="l_7165203eda3e" formatted="false">"Detik sebuah pertanyaan dari Hermes menunggu jawabanmu sebelum Hermes melanjutkan tanpanya. 0 berarti tanpa batas."</string>
     <string name="l_716ab159a842" formatted="false">"Pekerjaan %s"</string>
@@ -1150,6 +1154,7 @@
     <string name="l_7f3b4044a746" formatted="false">"Kartu “%s”"</string>
     <string name="l_7f50b3916b9d" formatted="false">"Nama dan istilah yang perlu dikenali dikte, ditulis seperti yang Anda inginkan. Hermes memakai kata-kata dari pengaturan ucapan-ke-teks miliknya sendiri (stt.prompt), bukan daftar ini."</string>
     <string name="l_7fafe94e3d4c" formatted="false">"Merespons"</string>
+    <string name="l_7fda81df9325" formatted="false">"Menyembunyikan penyedia akan mempertahankan pilihan modelnya masing-masing. Filter ini tetap di perangkat ini."</string>
     <string name="l_80071cd75107" formatted="false">"Peta"</string>
     <string name="l_802c4ae3355f" formatted="false">"Anda bilang terlambat"</string>
     <string name="l_8031a0d2159c" formatted="false">"Sama dengan %s"</string>
@@ -1210,6 +1215,7 @@
     <string name="l_854556fd305a_other" formatted="false">"%s perlu kamu"</string>
     <string name="l_8557083c097b" formatted="false">"Pemadatan berlanjut di latar belakang; transkrip akan diperbarui setelah selesai."</string>
     <string name="l_85574785d4e8" formatted="false">"%s sedang memakai layar"</string>
+    <string name="l_857ea555c1a3" formatted="false">"Sematkan %s"</string>
     <string name="l_85a7de6e2705" formatted="false">"Bintangi"</string>
     <string name="l_85e1094606d6" formatted="false">"Papan Baru…"</string>
     <string name="l_85f7196e2af1" formatted="false">"Berjalan Bersamaan"</string>
@@ -1504,6 +1510,7 @@
     <string name="l_a56516589a39" formatted="false">"Tidak ditambahkan"</string>
     <string name="l_a56961d6ca74" formatted="false">"· dihentikan"</string>
     <string name="l_a56ac0171b8c" formatted="false">"Menjelajah dengan salinan profil browser Chromium bawaan host, termasuk login-nya."</string>
+    <string name="l_a5851d2eeefe" formatted="false">"Cari penyedia atau model"</string>
     <string name="l_a588d9225187" formatted="false">"Izinkan Mikrofon dan Pengenalan Ucapan untuk Conduit di Pengaturan agar dapat menggunakan frasa pemicu."</string>
     <string name="l_a58ddf50c5ea" formatted="false">"Lebar"</string>
     <string name="l_a58ffb48a6cf" formatted="false">"Laporan melewatkannya"</string>
@@ -2274,6 +2281,7 @@
     <string name="l_f7f1997c6cd1" formatted="false">"Sesi"</string>
     <string name="l_f83cc9942f62" formatted="false">"Bisukan mikrofon"</string>
     <string name="l_f8492cc1deac" formatted="false">"Masuk"</string>
+    <string name="l_f84f50acb32b" formatted="false">"Lepas sematan %s"</string>
     <string name="l_f86b9ddb43a9" formatted="false">"Kompres sekarang"</string>
     <string name="l_f888ba72367c" formatted="false">"Pulse mengingatkan saya: %s\n\nIni muncul saat mengerjakan sebuah tugas Kanban. Cari tugasnya di papan, dan jika macet, jalankan lagi."</string>
     <string name="l_f8921877e876" formatted="false">"Hermes ingin menjalankan pintasan"</string>

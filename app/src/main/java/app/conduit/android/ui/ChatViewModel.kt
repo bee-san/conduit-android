@@ -25,6 +25,7 @@ import app.conduit.android.data.HermesInboxStore
 import app.conduit.android.data.LocalChatNote
 import app.conduit.android.data.LocalChatNoteStore
 import app.conduit.android.data.ModelInfo
+import app.conduit.android.data.ModelQuickPick
 import app.conduit.android.data.OutboxStatus
 import app.conduit.android.data.OutboxStorage
 import app.conduit.android.data.ProviderInfo
@@ -141,6 +142,9 @@ data class ModelConfirmPrompt(
     val reasoning: String,
     val message: String,
 )
+
+/** A model switch Hermes accepted, for the picker's recent models. */
+data class ModelSwitch(val to: ModelQuickPick, val from: ModelQuickPick)
 
 /**
  * Active model catalog, selection, and reasoning effort for the in-chat Model Picker sheet.
@@ -527,6 +531,11 @@ class ChatViewModel(
 
     /** Active model catalog, current model/provider, and reasoning effort for this chat. */
     val modelState: StateFlow<ChatModelState> = _modelState.asStateFlow()
+
+    private val _modelSwitches = MutableSharedFlow<ModelSwitch>(extraBufferCapacity = 1)
+
+    /** Each model switch Hermes accepts, including one picked before the chat existed. */
+    val modelSwitches: SharedFlow<ModelSwitch> = _modelSwitches.asSharedFlow()
 
     /**
      * The profile's bot picture for the chat's top bar (`profiles.get_asset`,
@@ -1175,6 +1184,9 @@ class ChatViewModel(
             }
             pendingSessionModel = null
             sessionModelKnown = true
+            val from = pendingModel?.let { ModelQuickPick(it.prevProvider, it.prevModel) }
+                ?: _modelState.value.let { ModelQuickPick(it.provider, it.model) }
+            _modelSwitches.tryEmit(ModelSwitch(to = ModelQuickPick(provider.orEmpty(), model), from = from))
             deferred = outcome.deferred
             val resolvedModel = outcome.model.trim().ifEmpty { model }
             val note = if (deferred) trf("Switches to %s when this reply finishes.", resolvedModel) else null

@@ -110,6 +110,7 @@
     <string name="l_087241529c46" formatted="false">"壓縮此對話的上下文"</string>
     <string name="l_087a99e61e3f" formatted="false">"Qwen Live 憑證留在你的 Hermes 伺服器上（DASHSCOPE_API_KEY），伺服器會為每通通話鑄造短期權杖。"</string>
     <string name="l_0883f13dea8f" formatted="false">"群組已重新命名。"</string>
+    <string name="l_088c4ac92ba8" formatted="false">"全部隱藏"</string>
     <string name="l_08a139a9bf51" formatted="false">"執行前不詢問"</string>
     <string name="l_08cdfcd5e675" formatted="false">"打電話給你"</string>
     <string name="l_08de98d81472" formatted="false">"麥克風已暫停"</string>
@@ -403,6 +404,7 @@
     <string name="l_1fd266c217d7" formatted="false">"所有類別"</string>
     <string name="l_1fdd30c672f3" formatted="false">"從藍圖建立"</string>
     <string name="l_1fdd452ac5d9" formatted="false">"已延到明天。到時它會以新卡片回來。"</string>
+    <string name="l_1fe59390acc1" formatted="false">"可見"</string>
     <string name="l_20089565f1b2" formatted="false">"你會在早上處理"</string>
     <string name="l_200e35e2302e" formatted="false">"打開 %s"</string>
     <string name="l_200ea2b23dd6_other" formatted="false">"%s 個 token"</string>
@@ -682,6 +684,7 @@
     <string name="l_3653a4fc5c9a" formatted="false">"可更新：%s"</string>
     <string name="l_368940f8731a" formatted="false">"用一句話說明這個房間的用途"</string>
     <string name="l_36902b6e0f20" formatted="false">"因為好評"</string>
+    <string name="l_36af87ae53e7" formatted="false">"所有供應商皆已隱藏。點一下「編輯」即可回復。"</string>
     <string name="l_36b7ef64b255" formatted="false">"改為來電提醒"</string>
     <string name="l_36c22cd09cda" formatted="false">"已儲存的地點（%s/%s）"</string>
     <string name="l_36c7e588c385" formatted="false">"自動封存閒置聊天"</string>
@@ -1392,6 +1395,7 @@
     <string name="l_7121a7a21079" formatted="false">"要刪除對話嗎？"</string>
     <string name="l_7130903853c3" formatted="false">"上次同步時間"</string>
     <string name="l_7139e91de654" formatted="false">"你的語音伺服器拒絕了通話：%s"</string>
+    <string name="l_7141e4351250" formatted="false">"已釘選和最近"</string>
     <string name="l_7143b3c206b7" formatted="false">"正在檢查技能中心的更新…"</string>
     <string name="l_7165203eda3e" formatted="false">"Hermes 的問題等待你回答的秒數，逾時後 Hermes 會不等回答繼續。0 表示不限時。"</string>
     <string name="l_716ab159a842" formatted="false">"%s 的工作"</string>
@@ -1554,6 +1558,7 @@
     <string name="l_7f50b3916b9d" formatted="false">"聽寫應辨識的名稱和術語，依你想要的寫法填寫。Hermes 使用其本身語音轉文字設定（stt.prompt）中的字詞，而不是這份清單。"</string>
     <string name="l_7faf1e75d05b" formatted="false">"子代理程式沒有備用模型。"</string>
     <string name="l_7fafe94e3d4c" formatted="false">"回覆中"</string>
+    <string name="l_7fda81df9325" formatted="false">"隱藏供應商會保留其個別的模型選擇。這些篩選條件只會保留在此裝置上。"</string>
     <string name="l_80071cd75107" formatted="false">"地圖"</string>
     <string name="l_80281406a2fb" formatted="false">"相片圖庫"</string>
     <string name="l_802c4ae3355f" formatted="false">"你說太晚了"</string>
@@ -1625,6 +1630,7 @@
     <string name="l_85574785d4e8" formatted="false">"%s 正在使用螢幕"</string>
     <string name="l_85626bf195b6" formatted="false">"Hermes 傳回的設定檔無法讀取。"</string>
     <string name="l_8577cafbeb48" formatted="false">"加入附件"</string>
+    <string name="l_857ea555c1a3" formatted="false">"釘選 %s"</string>
     <string name="l_85a7de6e2705" formatted="false">"星號"</string>
     <string name="l_85e1094606d6" formatted="false">"新增看板…"</string>
     <string name="l_85efce01b3b3" formatted="false">"沒有幫助"</string>
@@ -2011,6 +2017,7 @@
     <string name="l_a56961d6ca74" formatted="false">"· 已停止"</string>
     <string name="l_a56ac0171b8c" formatted="false">"使用主機預設 Chromium 瀏覽器設定檔的副本瀏覽，包括其中的登入資訊。"</string>
     <string name="l_a56aea2f7f0f" formatted="false">"推播傳輸"</string>
+    <string name="l_a5851d2eeefe" formatted="false">"搜尋供應商或模型"</string>
     <string name="l_a588d9225187" formatted="false">"請在「設定」中允許 Conduit 使用麥克風和語音辨識，才能使用喚醒詞。"</string>
     <string name="l_a58ddf50c5ea" formatted="false">"寬度"</string>
     <string name="l_a58ffb48a6cf" formatted="false">"報告沒有提到它"</string>
@@ -3043,6 +3050,7 @@
     <string name="l_f83cc9942f62" formatted="false">"將麥克風靜音"</string>
     <string name="l_f8405a8bd0aa" formatted="false">"立即檢查聊天"</string>
     <string name="l_f8492cc1deac" formatted="false">"登入"</string>
+    <string name="l_f84f50acb32b" formatted="false">"取消釘選 %s"</string>
     <string name="l_f86b9ddb43a9" formatted="false">"立即壓縮"</string>
     <string name="l_f888ba72367c" formatted="false">"Pulse 提醒我：%s\n\n這是在處理一個 Kanban 任務時提到的。在看板上找到這個任務，如果卡住了，就讓它重新跑起來。"</string>
     <string name="l_f8921877e876" formatted="false">"Hermes 想執行捷徑"</string>

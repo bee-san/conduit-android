@@ -1,14 +1,17 @@
 package app.conduit.android.ui
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -18,21 +21,26 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Psychology
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -47,21 +55,33 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role as SemanticsRole
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.conduit.android.data.ModelInfo
+import app.conduit.android.data.ModelPickerPrefs
+import app.conduit.android.data.ModelQuickPick
+import app.conduit.android.data.ModelQuickPicks
+import app.conduit.android.data.ModelVisibility
+import app.conduit.android.data.ProviderInfo
 import app.conduit.android.data.ReasoningLevel
+import app.conduit.android.data.modelSearchMatches
+import app.conduit.android.data.modelSearchTypedID
 import app.conduit.android.data.tr
 import app.conduit.android.data.trf
 import app.conduit.android.ui.theme.AccentButtonStyle
 import app.conduit.android.ui.theme.ConduitAccentButton
 import app.conduit.android.ui.theme.ConduitColors
+import app.conduit.android.ui.theme.ConduitDropdownMenu
 import app.conduit.android.ui.theme.ConduitGlassControl
 import app.conduit.android.ui.theme.ConduitGlassSurface
 import app.conduit.android.ui.theme.ConduitHairlineDivider
@@ -73,55 +93,106 @@ import app.conduit.android.ui.theme.ConduitSpacing
 import app.conduit.android.ui.theme.SettingsNoticeBanner
 import app.conduit.android.ui.theme.SettingsStatusPill
 
+/** One dashboard's pinned, recent, hidden and folded models, as Compose state that saves itself. */
+internal class ModelPickerChoices(private val context: Context, private val dashboardId: String?) {
+    var quickPicks by mutableStateOf(ModelPickerPrefs.loadQuickPicks(context, dashboardId))
+        private set
+    var visibility by mutableStateOf(ModelPickerPrefs.loadVisibility(context, dashboardId))
+        private set
+
+    fun updateQuickPicks(change: (ModelQuickPicks) -> ModelQuickPicks) {
+        quickPicks = change(quickPicks)
+        ModelPickerPrefs.saveQuickPicks(context, dashboardId, quickPicks)
+    }
+
+    fun updateVisibility(change: (ModelVisibility) -> ModelVisibility) {
+        visibility = change(visibility)
+        ModelPickerPrefs.saveVisibility(context, dashboardId, visibility)
+    }
+}
+
+/** The open chat's [ModelPickerChoices]; each switch Hermes accepts joins the recent models. */
+@Composable
+internal fun rememberModelPickerChoices(viewModel: ChatViewModel, dashboardId: String?): ModelPickerChoices {
+    val context = LocalContext.current
+    val choices = remember(dashboardId) { ModelPickerChoices(context, dashboardId) }
+    LaunchedEffect(viewModel, choices) {
+        viewModel.modelSwitches.collect { (to, from) -> choices.updateQuickPicks { it.recordSwitch(to, from) } }
+    }
+    return choices
+}
+
 /**
  * In-chat Model & Reasoning Effort picker bottom sheet: loads available providers & models
  * from the gateway, highlights the active model with [Icons.Rounded.Check], supports searching
  * or entering a custom model ID, and switches the active chat/profile model immediately.
+ * Pinned and recent models lead the provider groups, which fold; Edit hides providers and
+ * models (iOS `ModelPickerView`). [choices] keeps all of that on this phone.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ChatModelPickerSheet(
     viewModel: ChatViewModel,
+    choices: ModelPickerChoices,
     onDismiss: () -> Unit,
 ) {
     val modelState by viewModel.modelState.collectAsStateWithLifecycle()
     val view = LocalView.current
     var query by rememberSaveable { mutableStateOf("") }
+    var editing by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         viewModel.loadModelCatalog(force = true)
     }
 
     val trimmedQuery = query.trim()
-    val filteredProviders = remember(modelState.providers, trimmedQuery) {
-        if (trimmedQuery.isEmpty()) {
-            modelState.providers.filter { it.models.isNotEmpty() }
+    val searching = trimmedQuery.isNotEmpty()
+    // Edit lists what is hidden too, so it can be shown again.
+    val listedProviders = remember(modelState.providers, choices.visibility, editing) {
+        if (editing) modelState.providers.filter { it.models.isNotEmpty() } else choices.visibility.visible(modelState.providers)
+    }
+    val shownProviders = remember(listedProviders, trimmedQuery) {
+        if (!searching) {
+            listedProviders
         } else {
-            modelState.providers.mapNotNull { provider ->
-                val providerMatches = provider.title.contains(trimmedQuery, ignoreCase = true) ||
-                    provider.name.contains(trimmedQuery, ignoreCase = true)
-                val matchingModels = if (providerMatches) {
-                    provider.models
-                } else {
-                    provider.models.filter { model ->
-                        model.id.contains(trimmedQuery, ignoreCase = true) ||
-                            model.label?.contains(trimmedQuery, ignoreCase = true) == true
-                    }
-                }
-                if (matchingModels.isNotEmpty()) provider.copy(models = matchingModels) else null
+            listedProviders.mapNotNull { provider ->
+                val matches = modelSearchMatches(trimmedQuery, listOf(provider)).map { it.model }
+                if (matches.isEmpty()) null else provider.copy(models = matches)
             }
         }
     }
-    val hasExactListedMatch = remember(modelState.providers, trimmedQuery) {
-        trimmedQuery.isNotEmpty() && modelState.providers.any { provider ->
-            provider.models.any { it.id.equals(trimmedQuery, ignoreCase = true) }
-        }
+    val quickRows = remember(listedProviders, choices.quickPicks, modelState.provider, modelState.model) {
+        val current = ModelQuickPick(modelState.provider, modelState.model.trim())
+        choices.quickPicks.run { pinnedRows(listedProviders) + recentRows(listedProviders, current) }
     }
+    val typedId = remember(modelState.providers, trimmedQuery) { modelSearchTypedID(trimmedQuery, modelState.providers) }
     val activeShort = remember(modelState.model) {
         modelState.model.substringAfterLast('/').trim().takeIf { it.isNotEmpty() }
     }
     val activeReasoningLevel = remember(modelState.reasoning) {
         ReasoningLevel.fromWord(modelState.reasoning)
+    }
+
+    fun pick(provider: String, model: String) {
+        Haptics.tap(view)
+        viewModel.selectModel(provider, model, reasoning = modelState.reasoning, onSuccess = onDismiss)
+    }
+
+    val modelRow: @Composable (ProviderInfo, ModelInfo, Boolean) -> Unit = { provider, model, isQuickPick ->
+        ModelRow(
+            provider = provider,
+            model = model,
+            isQuickPick = isQuickPick,
+            isActive = model.id.equals(modelState.model.trim(), ignoreCase = true) &&
+                (modelState.provider.isBlank() || provider.matches(modelState.provider)),
+            isPinned = choices.quickPicks.isPinned(provider, model.id),
+            enabled = !modelState.saving,
+            onPick = { pick(provider.name, model.id) },
+            onTogglePin = {
+                Haptics.selection(view)
+                choices.updateQuickPicks { it.togglePin(provider, model.id) }
+            },
+        )
     }
 
     ModalBottomSheet(
@@ -143,13 +214,14 @@ internal fun ChatModelPickerSheet(
             )
 
             // Search or enter a custom model ID
-            Box(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = ConduitSpacing.ScreenHorizontal, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 ConduitGlassControl(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.weight(1f),
                     cornerRadius = ConduitRadius.ControlCapsule,
                 ) {
                     TextField(
@@ -158,7 +230,7 @@ internal fun ChatModelPickerSheet(
                         modifier = Modifier.fillMaxWidth(),
                         placeholder = {
                             Text(
-                                text = tr("Search models or enter ID"),
+                                text = if (editing) tr("Search providers or models") else tr("Search models or enter ID"),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = ConduitColors.TextTertiary,
                                 maxLines = 1,
@@ -199,6 +271,14 @@ internal fun ChatModelPickerSheet(
                         ),
                     )
                 }
+                TextButton(
+                    onClick = {
+                        Haptics.tap(view)
+                        editing = !editing
+                    },
+                ) {
+                    Text(if (editing) tr("Done") else tr("Edit"), color = ConduitColors.Accent)
+                }
             }
 
             LazyColumn(
@@ -214,7 +294,7 @@ internal fun ChatModelPickerSheet(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 // Reasoning effort selector
-                item(key = "reasoning-effort") {
+                if (!editing) item(key = "reasoning-effort") {
                     ConduitSettingsCard(modifier = Modifier.fillMaxWidth()) {
                         Column(
                             modifier = Modifier.padding(14.dp),
@@ -334,23 +414,17 @@ internal fun ChatModelPickerSheet(
                 }
 
                 // Custom model ID row when user types a model ID not already listed
-                if (trimmedQuery.isNotEmpty() && !hasExactListedMatch) {
-                    item(key = "custom-model-$trimmedQuery") {
+                if (typedId != null && !editing) {
+                    item(key = "custom-model-$typedId") {
                         ConduitSettingsCard(
                             modifier = Modifier.fillMaxWidth(),
                             enabled = !modelState.saving,
                             onClick = {
-                                Haptics.tap(view)
                                 val customProvider = modelState.provider.ifBlank {
                                     modelState.providers.firstOrNull { it.isCurrent }?.name
                                         ?: modelState.providers.firstOrNull()?.name.orEmpty()
                                 }
-                                viewModel.selectModel(
-                                    provider = customProvider,
-                                    model = trimmedQuery,
-                                    reasoning = modelState.reasoning,
-                                    onSuccess = onDismiss,
-                                )
+                                pick(customProvider, typedId)
                             },
                         ) {
                             Row(
@@ -367,7 +441,7 @@ internal fun ChatModelPickerSheet(
                                     modifier = Modifier.size(18.dp),
                                 )
                                 Text(
-                                    text = trf("Use \"%s\"", trimmedQuery),
+                                    text = trf("Use \"%s\"", typedId),
                                     style = MaterialTheme.typography.titleSmall,
                                     color = ConduitColors.Accent,
                                     maxLines = 1,
@@ -375,6 +449,26 @@ internal fun ChatModelPickerSheet(
                                     modifier = Modifier.weight(1f),
                                 )
                                 SettingsStatusPill(label = tr("Custom"), color = ConduitColors.Accent)
+                            }
+                        }
+                    }
+                }
+
+                if (editing) {
+                    item(key = "visibility-note") {
+                        Text(
+                            text = tr("Hiding a provider preserves its individual model choices. These filters stay on this device."),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ConduitColors.TextSecondary,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                    }
+                } else if (!searching && quickRows.isNotEmpty()) {
+                    item(key = "pinned-and-recent") {
+                        ModelGroup(title = tr("Pinned and recent")) {
+                            quickRows.forEachIndexed { index, row ->
+                                if (index > 0) ConduitHairlineDivider(insetStart = 14.dp, insetEnd = 14.dp)
+                                modelRow(row.provider, row.model, true)
                             }
                         }
                     }
@@ -396,13 +490,14 @@ internal fun ChatModelPickerSheet(
                             )
                         }
                     }
-                } else if (filteredProviders.isEmpty() && modelState.error == null) {
+                } else if (shownProviders.isEmpty() && modelState.error == null) {
                     item(key = "models-empty") {
                         Text(
-                            text = if (trimmedQuery.isNotEmpty()) {
-                                tr("No matching models found.")
-                            } else {
-                                tr("No models available.")
+                            text = when {
+                                searching -> tr("No matching models found.")
+                                modelState.providers.any { it.models.isNotEmpty() } ->
+                                    tr("All providers are hidden. Tap Edit to restore one.")
+                                else -> tr("No models available.")
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = ConduitColors.TextSecondary,
@@ -413,88 +508,24 @@ internal fun ChatModelPickerSheet(
                         )
                     }
                 } else {
-                    items(items = filteredProviders, key = { it.name }) { provider ->
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                    items(items = shownProviders, key = { it.name }) { provider ->
+                        ModelGroup(
+                            title = provider.title,
+                            count = provider.models.size,
+                            // A search shows every match, whatever is folded.
+                            collapsed = if (searching) null else choices.visibility.isCollapsed(provider.name),
+                            onToggleCollapse = {
+                                Haptics.tap(view)
+                                choices.updateVisibility { it.toggleCollapsed(provider.name) }
+                            },
+                            trailing = { if (editing) ProviderVisibilitySwitch(provider, choices) },
                         ) {
-                            ConduitSectionHeader(
-                                title = provider.title,
-                                count = provider.models.size,
-                                horizontalPadding = 4.dp,
-                            )
-                            ConduitSettingsCard(modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    provider.models.forEachIndexed { index, item ->
-                                        if (index > 0) {
-                                            ConduitHairlineDivider(insetStart = 14.dp, insetEnd = 14.dp)
-                                        }
-                                        val isActive = item.id.equals(modelState.model.trim(), ignoreCase = true) &&
-                                            (modelState.provider.isBlank() || provider.matches(modelState.provider))
-                                        val primaryLabel = item.label?.trim()?.takeIf { it.isNotEmpty() } ?: item.id
-                                        val secondaryLabel = if (primaryLabel != item.id) item.id else null
-
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .defaultMinSize(minHeight = 48.dp)
-                                                .clickable(
-                                                    enabled = !modelState.saving,
-                                                    role = SemanticsRole.RadioButton,
-                                                ) {
-                                                    Haptics.tap(view)
-                                                    viewModel.selectModel(
-                                                        provider = provider.name,
-                                                        model = item.id,
-                                                        reasoning = modelState.reasoning,
-                                                        onSuccess = onDismiss,
-                                                    )
-                                                }
-                                                .semantics { selected = isActive }
-                                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        ) {
-                                            Column(
-                                                modifier = Modifier.weight(1f),
-                                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                                            ) {
-                                                Text(
-                                                    text = primaryLabel,
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
-                                                    color = if (isActive) ConduitColors.Accent else ConduitColors.TextPrimary,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                                if (secondaryLabel != null) {
-                                                    Text(
-                                                        text = secondaryLabel,
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = ConduitColors.TextTertiary,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                    )
-                                                }
-                                            }
-                                            if (item.reasoningCapable) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.Psychology,
-                                                    contentDescription = tr("Supports reasoning"),
-                                                    tint = ConduitColors.TextTertiary,
-                                                    modifier = Modifier.size(16.dp),
-                                                )
-                                            }
-                                            if (isActive) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.Check,
-                                                    contentDescription = tr("Active model"),
-                                                    tint = ConduitColors.Accent,
-                                                    modifier = Modifier.size(20.dp),
-                                                )
-                                            }
-                                        }
-                                    }
+                            if (editing) {
+                                ModelVisibilityRows(provider, choices)
+                            } else {
+                                provider.models.forEachIndexed { index, model ->
+                                    if (index > 0) ConduitHairlineDivider(insetStart = 14.dp, insetEnd = 14.dp)
+                                    modelRow(provider, model, false)
                                 }
                             }
                         }
@@ -504,3 +535,206 @@ internal fun ChatModelPickerSheet(
         }
     }
 }
+
+/** A titled card of model rows; one with a null [collapsed] can't be folded. */
+@Composable
+private fun ModelGroup(
+    title: String,
+    count: Int? = null,
+    collapsed: Boolean? = null,
+    onToggleCollapse: () -> Unit = {},
+    trailing: @Composable RowScope.() -> Unit = {},
+    rows: @Composable () -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        ConduitSectionHeader(
+            title = title,
+            modifier = if (collapsed == null) Modifier else Modifier
+                .heightIn(min = 44.dp)
+                .semantics { stateDescription = if (collapsed) tr("Collapsed") else tr("Expanded") },
+            count = count,
+            collapsed = collapsed,
+            onToggleCollapse = onToggleCollapse.takeIf { collapsed != null },
+            horizontalPadding = 4.dp,
+            trailing = trailing,
+        )
+        if (collapsed != true) {
+            ConduitSettingsCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.fillMaxWidth()) { rows() }
+            }
+        }
+    }
+}
+
+private val ModelInfo.title: String get() = label?.trim()?.takeIf { it.isNotEmpty() } ?: id
+
+/** One model: a tap picks it, a long press offers Pin. A quick pick names its provider and has a pin button. */
+@Composable
+private fun ModelRow(
+    provider: ProviderInfo,
+    model: ModelInfo,
+    isQuickPick: Boolean,
+    isActive: Boolean,
+    isPinned: Boolean,
+    enabled: Boolean,
+    onPick: () -> Unit,
+    onTogglePin: () -> Unit,
+) {
+    val view = LocalView.current
+    var menuOpen by remember { mutableStateOf(false) }
+    val title = model.title
+    val detail = if (isQuickPick) provider.title else model.id.takeIf { it != title }
+    val pinLabel = if (isPinned) tr("Unpin") else tr("Pin")
+    val verticalPadding = if (isQuickPick) 2.dp else 10.dp
+
+    Box {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .combinedClickable(
+                    enabled = enabled,
+                    role = SemanticsRole.RadioButton,
+                    onLongClickLabel = pinLabel,
+                    onLongClick = {
+                        Haptics.longPress(view)
+                        menuOpen = true
+                    },
+                    onClick = onPick,
+                )
+                .semantics { selected = isActive }
+                .padding(start = 14.dp, top = verticalPadding, end = if (isQuickPick) 2.dp else 14.dp, bottom = verticalPadding),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (isActive) ConduitColors.Accent else ConduitColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (detail != null) {
+                    Text(
+                        text = detail,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isQuickPick) ConduitColors.TextSecondary else ConduitColors.TextTertiary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (model.reasoningCapable) {
+                Icon(
+                    imageVector = Icons.Rounded.Psychology,
+                    contentDescription = tr("Supports reasoning"),
+                    tint = ConduitColors.TextTertiary,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+            if (isActive) {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = tr("Active model"),
+                    tint = ConduitColors.Accent,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            if (isQuickPick) {
+                // Several providers can serve one model, so the spoken label names both.
+                val spokenName = "$title, ${provider.title}"
+                IconButton(onClick = onTogglePin, modifier = Modifier.size(44.dp)) {
+                    Icon(
+                        imageVector = if (isPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
+                        contentDescription = if (isPinned) trf("Unpin %s", spokenName) else trf("Pin %s", spokenName),
+                        tint = if (isPinned) ConduitColors.Accent else ConduitColors.TextSecondary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+        // Composed only while open, as a provider can list hundreds of models.
+        if (menuOpen) ConduitDropdownMenu(expanded = true, onDismissRequest = { menuOpen = false }) {
+            DropdownMenuItem(
+                text = { Text(pinLabel) },
+                leadingIcon = { Icon(Icons.Rounded.PushPin, contentDescription = null) },
+                onClick = {
+                    menuOpen = false
+                    onTogglePin()
+                },
+            )
+        }
+    }
+}
+
+/** Edit's switch for a whole provider, at the end of its header. */
+@Composable
+private fun ProviderVisibilitySwitch(provider: ProviderInfo, choices: ModelPickerChoices) {
+    val view = LocalView.current
+    val hidden = choices.visibility.isProviderHidden(provider.name)
+    Box(
+        modifier = Modifier
+            .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
+            .toggleable(value = !hidden, role = SemanticsRole.Switch) { visible ->
+                Haptics.selection(view)
+                choices.updateVisibility { it.setProviderHidden(provider.name, !visible) }
+            }
+            .semantics { contentDescription = provider.title },
+        contentAlignment = Alignment.Center,
+    ) {
+        VisibilityPill(hidden)
+    }
+}
+
+/** Edit's rows for one provider: each listed model's id with a switch, under Show all and Hide all. */
+@Composable
+private fun ModelVisibilityRows(provider: ProviderInfo, choices: ModelPickerChoices) {
+    val view = LocalView.current
+    fun setHidden(models: List<ModelInfo>, hidden: Boolean) {
+        Haptics.selection(view)
+        choices.updateVisibility { saved -> saved.setModelsHidden(provider.name, models.map { it.id }, hidden) }
+    }
+
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        listOf(tr("Show all") to false, tr("Hide all") to true).forEach { (label, hidden) ->
+            TextButton(
+                onClick = { setHidden(provider.models, hidden) },
+                modifier = Modifier.semantics { contentDescription = "$label, ${provider.title}" },
+            ) {
+                Text(label, color = ConduitColors.Accent)
+            }
+        }
+    }
+    provider.models.forEach { model ->
+        val hidden = choices.visibility.isModelHidden(provider.name, model.id)
+        ConduitHairlineDivider(insetStart = 14.dp, insetEnd = 14.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .toggleable(value = !hidden, role = SemanticsRole.Switch) { visible -> setHidden(listOf(model), !visible) }
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = model.id,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (hidden) ConduitColors.TextSecondary else ConduitColors.TextPrimary,
+                modifier = Modifier.weight(1f),
+            )
+            VisibilityPill(hidden)
+        }
+    }
+}
+
+@Composable
+private fun VisibilityPill(hidden: Boolean) = SettingsStatusPill(
+    label = if (hidden) tr("Hidden") else tr("Visible"),
+    color = if (hidden) ConduitColors.TextSecondary else ConduitColors.Success,
+)

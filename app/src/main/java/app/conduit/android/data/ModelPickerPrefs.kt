@@ -8,11 +8,12 @@ import java.util.Locale
 
 private val WHITESPACE = Regex("\\s+")
 
-/** Device-local provider and model visibility for one dashboard. */
+/** Which providers and models the picker hides or folds for one dashboard, kept on this device. */
 @Serializable
 data class ModelVisibility(
     val hiddenProviders: Set<String> = emptySet(),
     val hiddenModels: Set<String> = emptySet(),
+    val collapsedProviders: Set<String> = emptySet(),
 ) {
     fun isProviderHidden(provider: String): Boolean =
         ProviderInfo.normalized(provider) in hiddenProviders
@@ -29,9 +30,19 @@ data class ModelVisibility(
         return copy(hiddenProviders = if (hidden) hiddenProviders + slug else hiddenProviders - slug)
     }
 
-    fun setModelHidden(provider: String, model: String, hidden: Boolean): ModelVisibility {
-        val key = modelKey(provider, model)
-        return copy(hiddenModels = if (hidden) hiddenModels + key else hiddenModels - key)
+    fun setModelHidden(provider: String, model: String, hidden: Boolean): ModelVisibility =
+        setModelsHidden(provider, listOf(model), hidden)
+
+    fun setModelsHidden(provider: String, models: List<String>, hidden: Boolean): ModelVisibility {
+        val keys = models.map { modelKey(provider, it) }.toSet()
+        return copy(hiddenModels = if (hidden) hiddenModels + keys else hiddenModels - keys)
+    }
+
+    fun isCollapsed(provider: String): Boolean = ProviderInfo.normalized(provider) in collapsedProviders
+
+    fun toggleCollapsed(provider: String): ModelVisibility {
+        val slug = ProviderInfo.normalized(provider)
+        return copy(collapsedProviders = if (isCollapsed(slug)) collapsedProviders - slug else collapsedProviders + slug)
     }
 
     fun visible(providers: List<ProviderInfo>): List<ProviderInfo> =
@@ -63,26 +74,27 @@ data class ModelQuickPicks(
     val pinned: List<ModelQuickPick> = emptyList(),
     val recent: List<ModelQuickPick> = emptyList(),
 ) {
-    fun isPinned(provider: String, model: String): Boolean =
-        isPinned(ModelQuickPick(provider, model))
+    fun isPinned(provider: ProviderInfo, model: String): Boolean = pinned.any { it.isFor(provider, model) }
 
-    private fun isPinned(pick: ModelQuickPick): Boolean = pinned.any { it.sameAs(pick) }
-
-    fun togglePin(provider: String, model: String): ModelQuickPicks {
-        if (provider.isBlank() || model.isBlank()) return this
-        val pick = ModelQuickPick(provider, model)
-        return if (isPinned(pick)) {
-            copy(pinned = pinned.filterNot { it.sameAs(pick) })
+    fun togglePin(provider: ProviderInfo, model: String): ModelQuickPicks {
+        if (provider.name.isBlank() || model.isBlank()) return this
+        return if (isPinned(provider, model)) {
+            copy(pinned = pinned.filterNot { it.isFor(provider, model) })
         } else {
-            copy(pinned = pinned + pick)
+            copy(pinned = pinned + ModelQuickPick(provider.name, model))
         }
     }
 
+    /** By any of the provider's names, as a pick can be saved under an alias. */
+    private fun ModelQuickPick.isFor(provider: ProviderInfo, model: String): Boolean =
+        this.model == model && provider.matches(this.provider)
+
+    /** Both models lead the recent ones, the one switched to first, so the one left is a tap away. */
     fun recordSwitch(to: ModelQuickPick, from: ModelQuickPick?): ModelQuickPicks {
         val toOk = to.isUsable()
         val fromOk = from?.takeIf { it.isUsable() }
         val head = when {
-            toOk && fromOk != null && !fromOk.sameAs(to) -> listOf(fromOk, to)
+            toOk && fromOk != null && !fromOk.sameAs(to) -> listOf(to, fromOk)
             toOk -> listOf(to)
             fromOk != null -> listOf(fromOk)
             else -> return this
@@ -91,11 +103,20 @@ data class ModelQuickPicks(
         return copy(recent = (head + kept).take(RECENT_LIMIT))
     }
 
-    fun recentRows(current: ModelQuickPick?): List<ModelQuickPick> =
-        recent
-            .filterNot { entry -> pinned.any { it.sameAs(entry) } }
-            .filterNot { entry -> current != null && entry.sameAs(current) }
+    /** The pinned models [providers] list, in pin order. One they don't list stays pinned but isn't shown. */
+    fun pinnedRows(providers: List<ProviderInfo>): List<ModelSearchMatch> = rows(pinned, providers)
+
+    /** The newest recent models [providers] list, without the pinned ones and [current]. */
+    fun recentRows(providers: List<ProviderInfo>, current: ModelQuickPick?): List<ModelSearchMatch> =
+        rows(recent, providers)
+            .filterNot { isPinned(it.provider, it.model.id) || current?.isFor(it.provider, it.model.id) == true }
             .take(RECENT_SHOWN)
+
+    private fun rows(picks: List<ModelQuickPick>, providers: List<ProviderInfo>): List<ModelSearchMatch> =
+        picks.mapNotNull { pick ->
+            val provider = providers.rowNamed(pick.provider)
+            provider?.models?.firstOrNull { it.id == pick.model }?.let { ModelSearchMatch(provider, it) }
+        }.distinct()
 
     companion object {
         const val RECENT_LIMIT = 8
@@ -133,9 +154,10 @@ fun modelSearchMatches(
     return matches
 }
 
+/** The search text as a model id no provider lists. One word only: a model id never has a space. */
 fun modelSearchTypedID(query: String, providers: List<ProviderInfo>): String? {
     val trimmed = query.trim()
-    if (trimmed.isEmpty() || trimmed.any { it == '\n' || it == '\r' }) return null
+    if (trimmed.isEmpty() || trimmed.any { it.isWhitespace() }) return null
     val wanted = ProviderInfo.normalized(trimmed)
     val listed = providers.any { provider ->
         provider.models.any { ProviderInfo.normalized(it.id) == wanted }
