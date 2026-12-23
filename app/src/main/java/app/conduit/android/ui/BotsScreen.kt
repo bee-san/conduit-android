@@ -203,6 +203,7 @@ import app.conduit.android.ui.theme.conduitPressable
 import app.conduit.android.ui.theme.conduitSoftEdgeFade
 import app.conduit.android.ui.theme.rememberReduceMotion
 import app.conduit.android.ui.work.BotOverviewSheet
+import app.conduit.android.ui.work.BotWorkChatChromeLogic
 import app.conduit.android.ui.work.BotWorkTextRender
 import app.conduit.android.ui.work.BotsHomeSectionHeader
 import app.conduit.android.ui.work.BotsHomeWorkSection
@@ -798,9 +799,10 @@ fun BotsScreen(
                                 else -> BotsAdaptiveLayout.forGridCount(state.shown.size, largeFontScale)
                             }
 
-                            // Chats lists one profile at a time, so another bot's chats never show under this one.
+                            // Chats lists one profile at a time, so its rows may be another bot's.
+                            val soloBot = state.shown.singleOrNull()?.name
                             val soloChats: (@Composable () -> Unit)? = chats
-                                ?.takeIf { it.homeChats.isNotEmpty() && it.currentProfile == state.shown.singleOrNull()?.name }
+                                ?.takeIf { list -> list.homeChats.firstOrNull()?.let { it.profile ?: list.currentProfile } == soloBot }
                                 ?.let { { SoloBotChatsSection(it, onOpenChat, onShowAllChats) } }
 
                             BotsAdaptiveRoster(
@@ -2669,6 +2671,8 @@ private fun SoloBotSection(
     val bio = bot.profileDescription.trim()
     val preview = bot.canonicalSession?.preview?.let(BotWorkTextRender::plainPreview).orEmpty()
     val lastActiveLabel = BotsListTime.label(bot.lastActivity)
+    val hasWork = workUi.servesBotWorkstreams &&
+        BotWorkChatChromeLogic.botsHomeWorkPreview(workUi.snapshots[bot.name]).isNotEmpty()
 
     BoxWithConstraints(
         modifier = Modifier
@@ -2729,17 +2733,19 @@ private fun SoloBotSection(
                 }
             }
 
-            Column(modifier = Modifier.weight(1f).then(columnModifier), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (workUi.workStore != null && workUi.servesBotWorkstreams) {
-                    BotsHomeWorkSection(
-                        workStore = workUi.workStore,
-                        profile = bot.name,
-                        botName = botName,
-                        onOpenOverview = { workUi.onOpenOverview(bot) },
-                        moving = motionAllowed && !workUi.isOverviewOpen,
-                    )
+            if (hasWork || chatsSection != null) {
+                Column(modifier = Modifier.weight(1f).then(columnModifier), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (hasWork && workUi.workStore != null) {
+                        BotsHomeWorkSection(
+                            workStore = workUi.workStore,
+                            profile = bot.name,
+                            botName = botName,
+                            onOpenOverview = { workUi.onOpenOverview(bot) },
+                            moving = motionAllowed && !workUi.isOverviewOpen,
+                        )
+                    }
+                    chatsSection?.invoke()
                 }
-                chatsSection?.invoke()
             }
         }
     }

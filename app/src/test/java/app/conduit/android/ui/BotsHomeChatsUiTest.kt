@@ -38,8 +38,8 @@ class BotsHomeChatsUiTest {
         AppStrings.resolver = null
     }
 
-    private fun chat(id: String, title: String) =
-        SessionSummary(id, title, preview = "About $title", updatedAt = null, profile = "atlas", archived = false)
+    private fun chat(id: String, title: String, profile: String? = "atlas") =
+        SessionSummary(id, title, preview = "About $title", updatedAt = null, profile = profile, archived = false)
 
     private val garden = SessionsUiState(
         currentProfile = "atlas",
@@ -94,10 +94,15 @@ class BotsHomeChatsUiTest {
         compose.onNodeWithText("Chats").assertDoesNotExist()
     }
 
-    @Test fun `another profile's chats stay off this bot's page`() {
-        show(garden.copy(currentProfile = "mira"))
+    @Test fun `another profile's chats stay off this bot's page, even while Chats switches to it`() {
+        show(garden.copy(homeChats = listOf(chat("c1", "Garden plans", profile = "mira"))))
         compose.onNodeWithText("Ask Atlas…", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("Garden plans").assertDoesNotExist()
+    }
+
+    @Test fun `an older host's rows name no profile and count as the listed one's`() {
+        show(garden.copy(homeChats = listOf(chat("c1", "Garden plans", profile = null))))
+        compose.onNodeWithText("Garden plans", useUnmergedTree = true).assertExists()
     }
 
     @Test fun `two bots keep their page`() {

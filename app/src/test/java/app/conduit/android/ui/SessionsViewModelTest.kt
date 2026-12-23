@@ -321,10 +321,6 @@ class SessionsViewModelTest {
         vm.togglePin(runs[0])
         vm.setFilter(SessionsFilter.Done)
         assertEquals(listOf(runs[0], chats[4], chats[1]), vm.state.value.homeChats)
-
-        // The next profile never shows this one's chats.
-        vm.switchProfile("mira")
-        assertEquals(emptyList<SessionSummary>(), vm.state.value.homeChats)
     }
 
     // --- filters ---

@@ -654,7 +654,7 @@ class SessionsViewModel(
         if (!hadInMemory) {
             val hadDisk = seedFromCache(target)
             if (!hadDisk) {
-                _state.update { it.copy(currentProfile = target, homeChats = emptyList(), error = null) }
+                _state.update { it.copy(currentProfile = target, error = null) }
             } else {
                 _state.update { it.copy(error = null) }
             }

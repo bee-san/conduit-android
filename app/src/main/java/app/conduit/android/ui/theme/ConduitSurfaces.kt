@@ -115,6 +115,8 @@ object ConduitReadableWidth {
     val LIST_MAX: Dp = 720.dp
     val CALL_MAX: Dp = 640.dp
     val SOLO_BOT_MAX: Dp = 560.dp
+
+    /** Width inside the page's margins from which a lone bot's page takes two columns. */
     val SOLO_BOT_SPLIT: Dp = 600.dp
     val BANNER_MAX: Dp = 560.dp
 
