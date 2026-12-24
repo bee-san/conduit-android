@@ -4447,6 +4447,14 @@ class ConnectionTest {
     }
 
     @Test
+    fun `pages name the default profile too, as a dashboard may have been started with another`() = runBlocking {
+        store.save(tokenCreds())
+        server.enqueue(MockResponse().setBody("""{"pages":[]}"""))
+        connection().pagesApi("default").list()
+        assertEquals("/api/plugins/conduit_push/pages?profile=default", server.takeRequest().path)
+    }
+
+    @Test
     fun `a page's saves keep their own dashboard's profile parameter after a switch`() = runBlocking {
         store.save(tokenCreds())
         val conn = connection()

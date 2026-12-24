@@ -5,12 +5,17 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import app.conduit.android.data.PageStore
@@ -168,6 +173,53 @@ class PagesUiTest {
         composeRule.onNodeWithText("Done").assertExists()
     }
 
+    /** A reply whose line is [line], over a page with two versions. */
+    private fun openReply(line: String): StateRestorationTester {
+        answers["GET /habit-1a2b3c"] = MockResponse()
+            .setBody("""{"page":${meta.dropLast(1)},"versions":[{"n":1,"created_at":1},{"n":2,"created_at":2}]}}""")
+        answers["GET /habit-1a2b3c/html?v=2"] = MockResponse().setBody("<h1>Two</h1>")
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent {
+            CompositionLocalProvider(LocalPages provides api, LocalPageStores provides stores) { MarkdownContent(line) }
+        }
+        waitFor("Open")
+        composeRule.onNodeWithText("Open").performClick()
+        return restoration
+    }
+
+    private fun reads(version: Int) = requests.count { it == "GET /habit-1a2b3c/html?v=$version" }
+
+    @Test fun `a page opened from a reply is read again, as Hermes may have published since`() {
+        answers["GET "] = MockResponse().setBody("""{"pages":[$meta]}""")
+        openReply("::page{id=\"habit-1a2b3c\"}")
+        composeRule.waitUntil(10_000) { reads(2) == 2 }
+    }
+
+    @Test fun `a version named by a reply is read again after the viewer read it as one to change`() {
+        openReply("::page{id=\"habit-1a2b3c\" v=\"2\"}")
+        composeRule.waitUntil(10_000) { reads(2) == 2 }
+        waitFor("Version 2, read-only")
+        composeRule.onNodeWithContentDescription("Version").performClick()
+        composeRule.onNodeWithText("Version 2 · Current").performClick()
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithText("read-only", substring = true).fetchSemanticsNodes().isEmpty()
+        }
+        composeRule.onNodeWithText("Done").performClick()
+        composeRule.waitUntil(10_000) { reads(2) == 4 }
+    }
+
+    @Test fun `All Live Pages doesn't come back by itself after the phone turns`() {
+        answers["GET "] = MockResponse().setBody("""{"pages":[$meta]}""")
+        val restoration = openReply("::page{id=\"habit-1a2b3c\"}")
+        more("All Live Pages")
+        waitFor("Search Live Pages")
+        restoration.emulateSavedInstanceStateRestore()
+        waitFor("Open")
+        composeRule.onNodeWithText("Open").performClick()
+        waitFor("Done")
+        composeRule.onNodeWithContentDescription("Refresh").assertDoesNotExist() // The list's own button, there before its rows.
+    }
+
     @Test fun `the list is searched, and a bot's page names the bot`() {
         answers["GET "] = MockResponse().setBody("""{"pages":[$meta,{"id":"trips-ccc","title":"Trips","current":1}]}""")
         composeRule.setContent { PagesScreen({ listOf(PageStore(api, "furina", "Furina")) }, onBack = {}) }
@@ -195,6 +247,17 @@ class PagesUiTest {
         Thread.sleep(2_500)
         composeRule.waitForIdle()
         composeRule.onNodeWithText("No Live Pages Yet").assertExists()
+    }
+
+    @Test fun `a page that can't be opened says so where it is seen, however far the list is scrolled`() {
+        val rows = (1..30).joinToString(",") { """{"id":"page-$it","title":"Page $it","updated_at":${100 - it},"current":1}""" }
+        answers["GET "] = MockResponse().setBody("""{"pages":[$rows]}""")
+        composeRule.setContent { PagesScreen(stores, onBack = {}) }
+        waitFor("Page 1")
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Page 30"))
+        composeRule.onNodeWithText("Page 30").performClick()
+        waitFor("no longer on the host")
+        composeRule.onNodeWithText("no longer on the host", substring = true).assertIsDisplayed()
     }
 
     @Test fun `a list that can't be read is tried again`() {
