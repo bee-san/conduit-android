@@ -725,7 +725,9 @@ private fun GroupRoomScreen(
             onBack()
         }
     }
+    val watch = rememberChatWatch(listState)
     LaunchedEffect(state.rows.size) {
+        if (state.rows.isNotEmpty()) watch.command("show the newest row")
         if (state.rows.isNotEmpty()) listState.animateScrollToItem(state.rows.lastIndex)
     }
 

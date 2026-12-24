@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.conduit.android.data.DiagTraces
 import app.conduit.android.data.tr
 import app.conduit.android.voice.VoiceCall
 import app.conduit.android.voice.VoiceChatPort
@@ -30,7 +31,7 @@ import okhttp3.WebSocketListener
  * The sheet is the same one Gemini Live uses, so this mirrors
  * [GeminiLiveConversationController]'s state and controls. Not ported: agent mode (Live > Local, its
  * fast model and jobs), approvals and clarify cards answered by voice (the chat's own cards stay
- * tappable), rich markdown for what is on screen, the call trace, and background jobs.
+ * tappable), rich markdown for what is on screen, and background jobs.
  *
  * Not built or run: written without an Android SDK.
  */
@@ -162,6 +163,7 @@ class LocalLiveConversationController(
         isActive = true
         isConnecting = true
         state = VoiceState.Thinking
+        DiagTraces.liveCall.begin("Local Live")
         scope.launch {
             val status = try {
                 client.status()
@@ -192,15 +194,18 @@ class LocalLiveConversationController(
     override fun onReady() {
         if (!isActive) return
         isConnecting = false
+        DiagTraces.liveCall.note("Session ready")
         if (microphone == null) {
             val mic = LiveMicrophone(
                 onChunk = { chunk -> session?.sendAudio(chunk) },
                 onLevel = { value -> scope.launch { level = if (state == VoiceState.Listening) value else 0f } },
             )
             if (!mic.start()) {
+                DiagTraces.liveCall.note("Microphone didn't start")
                 fail(tr("The microphone is not available right now."))
                 return
             }
+            DiagTraces.liveCall.note("Microphone on")
             mic.muted = isMicrophonePaused
             microphone = mic
         }
@@ -210,6 +215,7 @@ class LocalLiveConversationController(
     override fun onReconnecting() {
         if (!isActive) return
         isConnecting = true
+        DiagTraces.liveCall.note("Dropped, reconnecting")
     }
 
     override fun onFailed(message: String) = fail(message)
@@ -219,11 +225,13 @@ class LocalLiveConversationController(
         // The server sends each utterance once, when it is done.
         lastHeard = text
         state = VoiceState.Thinking
+        DiagTraces.liveCall.note("Turn started")
         runner.start(turnId, text)
     }
 
     override fun onTurnCancel(turnId: String) {
         // Only the speech stops: Hermes' reply still lands in the chat.
+        DiagTraces.liveCall.note("Turn cancelled")
         runner.cancel(turnId)
     }
 
@@ -234,6 +242,7 @@ class LocalLiveConversationController(
         when (event) {
             is GeminiLiveProtocol.ServerEvent.Audio -> {
                 if (!isOutputMuted) speaker.play(event.pcm, event.sampleRate)
+                if (modelDone) DiagTraces.liveCall.note("Voice starts")
                 modelDone = false
                 userSpeaking = false
                 if (!isOutputMuted) state = VoiceState.Speaking
@@ -252,11 +261,13 @@ class LocalLiveConversationController(
                 lastReply += event.text
             }
             GeminiLiveProtocol.ServerEvent.Interrupted -> {
+                DiagTraces.liveCall.note("Interrupted")
                 speaker.flush()
                 modelDone = true
                 if (state == VoiceState.Speaking) state = VoiceState.Listening
             }
             GeminiLiveProtocol.ServerEvent.TurnComplete -> {
+                DiagTraces.liveCall.note("Turn complete")
                 modelDone = true
                 if (!speaker.isPlaying) speakerDrained()
             }
@@ -331,6 +342,7 @@ class LocalLiveConversationController(
 
     override fun close() {
         if (!isActive && session == null) return
+        DiagTraces.liveCall.end("Ended")
         isActive = false
         isConnecting = false
         observeJob?.cancel()
@@ -356,6 +368,7 @@ class LocalLiveConversationController(
     }
 
     private fun fail(message: String) {
+        DiagTraces.liveCall.end("Failed")
         session?.stop(); session = null
         microphone?.stop(); microphone = null
         speaker.flush()

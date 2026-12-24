@@ -1,5 +1,6 @@
 package app.conduit.android.calls
 
+import app.conduit.android.data.DiagTraces
 import app.conduit.android.data.tr
 import android.content.ComponentName
 import android.content.Context
@@ -48,11 +49,15 @@ object ConduitCallManager {
     internal fun openVoice(call: AnsweredCall): Boolean {
         // The host may refuse the first id; the chat then opens by another (#394).
         call.sessionId?.let { ChatAlternateIds.put(it, call.ring.call.sessionIds) }
-        return call.isLive && _answeredCall.compareAndSet(null, call)
+        return (call.isLive && _answeredCall.compareAndSet(null, call))
+            .also { DiagTraces.call.note(if (it) "Opening the call's chat" else "Call is over or another is open") }
     }
 
     internal fun closeVoice(call: AnsweredCall) {
-        if (_answeredCall.compareAndSet(call, null)) call.close()
+        if (_answeredCall.compareAndSet(call, null)) {
+            DiagTraces.call.note("Voice closed")
+            call.close()
+        }
     }
 
     @Volatile

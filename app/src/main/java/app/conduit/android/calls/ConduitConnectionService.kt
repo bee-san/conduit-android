@@ -17,6 +17,7 @@ import android.telecom.PhoneAccountHandle
 import android.telecom.TelecomManager
 import android.util.Log
 import app.conduit.android.ConduitApp
+import app.conduit.android.data.DiagTraces
 import app.conduit.android.data.HermesCallPrefs
 import app.conduit.android.proto.HermesCallOutcome
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -143,6 +144,7 @@ class ConduitCallConnection(
             return false
         }
         answered = true
+        DiagTraces.call.note("Answered")
         if (!ring.isTest) {
             wantsSpeaker = HermesCallPrefs(context).startsOnSpeaker
             ConduitCallManager.markAudioPending(this)
@@ -269,6 +271,13 @@ class ConduitCallConnection(
     private fun finish(cause: DisconnectCause, cancelRinging: Boolean = true) {
         if (ended) return
         _finished.value = true
+        val how = when (cause.code) {
+            DisconnectCause.LOCAL -> "ended"
+            DisconnectCause.REJECTED -> "declined"
+            DisconnectCause.MISSED -> "missed"
+            else -> "failed, code ${cause.code}"
+        }
+        DiagTraces.call.note("Phone call $how")
         handler.removeCallbacks(launchWatchdog)
         ConduitCallManager.clearAudio(this)
         val wasCurrent = ConduitCallManager.unregister(this)

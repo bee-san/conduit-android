@@ -19,12 +19,15 @@ import app.conduit.android.data.BotWorkStore
 import app.conduit.android.data.ChatCache
 import app.conduit.android.data.ChatCategoriesScope
 import app.conduit.android.data.ChatCategoriesStore
+import app.conduit.android.data.ChatTrace
 import app.conduit.android.data.Connection
 import app.conduit.android.data.AppLock
 import app.conduit.android.data.CredentialStore
 import app.conduit.android.data.ChatDeviceSettings
 import app.conduit.android.data.DeviceChatCategoriesStorage
 import app.conduit.android.data.CronPins
+import app.conduit.android.data.DeviceReports
+import app.conduit.android.data.DiagTraces
 import app.conduit.android.data.FeedIcons
 import app.conduit.android.data.FeedOrders
 import app.conduit.android.data.DashboardRegistry
@@ -43,6 +46,7 @@ import app.conduit.android.data.RegistryCredentialStore
 import app.conduit.android.data.InstallationId
 import app.conduit.android.data.PinnedReplies
 import app.conduit.android.data.ReplySpeedSetting
+import app.conduit.android.data.StallWatchdog
 import app.conduit.android.data.WorkspaceTextCache
 import app.conduit.android.assistant.AssistantActivity
 import app.conduit.android.assistant.AssistantContextStore
@@ -542,9 +546,25 @@ class ConduitApp : Application() {
         }
     }
 
+    /** Crashes and freezes kept on this phone, for Diagnostics & logs and the card after one. */
+    val deviceReports by lazy { DeviceReports(this) }
+    private val stallWatchdog by lazy { StallWatchdog() }
+
+    private fun startDiagnostics() {
+        val build = DeviceReports.appBuild(this)
+        DiagLog.saveReport = { at, error -> DeviceReports.saveCrash(DeviceReports.crashFolder(this), at, build, error) }
+        DeviceReports.nameProcess(this)
+        ChatTrace.shared.folder = File(filesDir, "diagnostics/chat-traces")
+        ChatTrace.shared.build = build
+        DiagTraces.connection.processStartedAt = System.currentTimeMillis() -
+            (android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime())
+        appScope.launch(Dispatchers.IO) { DiagTraces.connection.restore(File(filesDir, "diagnostics/connections.json")) }
+    }
+
     override fun onCreate() {
         super.onCreate()
         DiagLog.installCrashHandler(this)
+        startDiagnostics()
         // The app language first: every string and date below follows it.
         app.conduit.android.ui.AppLanguageController.init(this)
         // Theme and accent first: the first frame already draws in them.
@@ -605,6 +625,7 @@ class ConduitApp : Application() {
             readsReplyAloud = { id -> voicePrefs.readRepliesAloud && VisibleChat.isMainChat(id) },
         )
 
+        connection.trace = DiagTraces.connection
         conduitConnection = ConnectionAdapter(connection)
         screenQuestions = ScreenQuestionStore.create(this)
         hermesInboxStore = HermesInboxStore(
@@ -1284,6 +1305,7 @@ class ConduitApp : Application() {
                     }
                 }
                 if (startedActivities == 1) {
+                    stallWatchdog.start()
                     hermesInboxStore.onForegroundChanged(true)
                     feedsStore.sync()
                     // A config change recreates the sole activity (stop to
@@ -1333,6 +1355,8 @@ class ConduitApp : Application() {
                     if (startedMainActivities == 0 && !mainActivityRotating) liveTurnController.onForegroundChanged(false)
                 }
                 if (startedActivities == 0) {
+                    stallWatchdog.stop()
+                    appScope.launch(Dispatchers.IO) { DiagTraces.connection.save() }
                     hermesInboxStore.onForegroundChanged(false)
                     feedsStore.sync()
                     chatOnScreenSync.clear()

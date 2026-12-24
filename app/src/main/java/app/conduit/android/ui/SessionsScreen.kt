@@ -783,7 +783,7 @@ fun SessionsScreen(
                 }
                 openInfoPage == "diagnostics" -> {
                     BackHandler { openInfoPage = null }
-                    DiagnosticsScreen(onBack = { openInfoPage = null })
+                    DiagnosticsScreen(onBack = { openInfoPage = null }, connection = connection)
                 }
                 openInfoPage == "connection" -> {
                     BackHandler { openInfoPage = null }
@@ -3553,8 +3553,8 @@ private fun SettingsTab(
                             )
                             ConduitHairlineDivider()
                             SettingsBadgeRow(
-                                title = tr("Diagnostics"),
-                                subtitle = tr("Recent app events, for troubleshooting"),
+                                title = tr("Diagnostics & logs"),
+                                subtitle = tr("Connection, crashes and recent events, for troubleshooting"),
                                 icon = Icons.Rounded.BugReport,
                                 iconTint = ConduitColors.TextSecondary,
                                 onClick = { onOpenInfo("diagnostics") },

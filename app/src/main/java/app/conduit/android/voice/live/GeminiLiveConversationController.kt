@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.conduit.android.data.DiagTraces
 import app.conduit.android.data.tr
 import app.conduit.android.data.trf
 import app.conduit.android.launch.SharedPictureKind
@@ -99,6 +100,7 @@ class GeminiLiveConversationController(
         isConnecting = true
         ending = false
         state = VoiceState.Thinking
+        DiagTraces.liveCall.begin(provider.displayName)
         startJob = scope.launch {
             try {
                 val availability = tokens.availability()
@@ -111,7 +113,7 @@ class GeminiLiveConversationController(
                 val live = GeminiLiveSession(
                     client = http,
                     scope = scope,
-                    freshToken = { tokens.freshToken() },
+                    freshToken = { tokens.freshToken().also { DiagTraces.liveCall.note("Credential received") } },
                     setup = { token, handle ->
                         GeminiLiveProtocol.setupMessage(
                             model = token.model,
@@ -157,15 +159,18 @@ class GeminiLiveConversationController(
         notices.replaceAll {
             if (it.text == GeminiLiveInstructions.PHOTO_SEEN_NOTICE) it.copy(text = GeminiLiveInstructions.pendingPictureNotice(SharedPictureKind.PHOTO)) else it
         }
+        DiagTraces.liveCall.note("Session ready")
         if (microphone == null) {
             val mic = LiveMicrophone(
                 onChunk = { chunk -> session?.sendAudio(chunk) },
                 onLevel = { value -> scope.launch { level = if (state == VoiceState.Listening) value else 0f } },
             )
             if (!mic.start()) {
+                DiagTraces.liveCall.note("Microphone didn't start")
                 fail(tr("The microphone is not available right now."))
                 return
             }
+            DiagTraces.liveCall.note("Microphone on")
             mic.muted = isMicrophonePaused
             microphone = mic
         }
@@ -176,6 +181,7 @@ class GeminiLiveConversationController(
     override fun onReconnecting() {
         if (!isActive) return
         isConnecting = true
+        DiagTraces.liveCall.note("Dropped, reconnecting")
     }
 
     override fun onFailed(message: String) = fail(message)
@@ -185,13 +191,14 @@ class GeminiLiveConversationController(
         when (event) {
             is GeminiLiveProtocol.ServerEvent.Audio -> {
                 if (!isOutputMuted) speaker.play(event.pcm, event.sampleRate)
+                if (modelDone) DiagTraces.liveCall.note("Voice starts")
                 modelDone = false
                 userSpeaking = false
                 if (!isOutputMuted) state = VoiceState.Speaking
             }
             is GeminiLiveProtocol.ServerEvent.InputTranscription -> {
                 // A new user line starts after the model has answered. Qwen sends each utterance whole, so a second one joins with a space.
-                if (!heardOpen) { lastHeard = ""; heardOpen = true }
+                if (!heardOpen) { lastHeard = ""; heardOpen = true; DiagTraces.liveCall.note("Heard the user") }
                 else if (provider == DirectLiveProvider.Qwen && lastHeard.isNotEmpty()) lastHeard += " "
                 lastHeard += event.text
                 userSpeaking = true
@@ -203,11 +210,13 @@ class GeminiLiveConversationController(
                 heardOpen = false
             }
             GeminiLiveProtocol.ServerEvent.Interrupted -> {
+                DiagTraces.liveCall.note("Interrupted")
                 speaker.flush()
                 modelDone = true
                 if (state == VoiceState.Speaking) state = VoiceState.Listening
             }
             GeminiLiveProtocol.ServerEvent.TurnComplete -> {
+                DiagTraces.liveCall.note("Turn complete")
                 modelDone = true
                 heardOpen = false
                 userSpeaking = false
@@ -228,6 +237,9 @@ class GeminiLiveConversationController(
     // --- tools ---
 
     private fun handle(call: GeminiLiveProtocol.FunctionCall) {
+        // The model writes the name: only one of ours is noted as it is.
+        val known = call.name == GeminiLiveInstructions.ASK_THREAD || call.name == GeminiLiveInstructions.END_CONVERSATION
+        DiagTraces.liveCall.note("Function ${if (known) call.name else "not known"}")
         when (call.name) {
             GeminiLiveInstructions.ASK_THREAD -> {
                 val request = call.arguments["request"]?.trim().orEmpty()
@@ -268,6 +280,7 @@ class GeminiLiveConversationController(
                 val reply = watcher!!.observe(messages, busy) as? VoiceTurnWatcher.Result.Reply ?: return@collect
                 val text = if (reply.text.isBlank()) GeminiLiveInstructions.EMPTY_REPLY_NOTICE else GeminiLiveInstructions.replyNotice(reply.text)
                 notices += QueuedNotice(text, turnComplete = true)
+                DiagTraces.liveCall.note("Hermes answered")
                 askJob?.cancel()
                 flushNotices()
             }
@@ -362,6 +375,7 @@ class GeminiLiveConversationController(
 
     override fun close() {
         if (!isActive && session == null) return
+        DiagTraces.liveCall.end("Ended")
         isActive = false
         isConnecting = false
         startJob?.cancel()
@@ -387,6 +401,7 @@ class GeminiLiveConversationController(
     }
 
     private fun fail(message: String) {
+        DiagTraces.liveCall.end("Failed")
         session?.stop(); session = null
         microphone?.stop(); microphone = null
         speaker.flush()

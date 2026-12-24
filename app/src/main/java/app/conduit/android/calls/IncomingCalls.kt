@@ -1,5 +1,6 @@
 package app.conduit.android.calls
 
+import app.conduit.android.data.DiagTraces
 import app.conduit.android.data.tr
 import android.app.AlarmManager
 import android.app.Notification
@@ -145,22 +146,25 @@ class IncomingCalls(private val context: Context, private val prefs: HermesCallP
      * for the ring. Returns false when the call should be drawn as the ordinary
      * "wants to talk" notification (ring is off).
      */
-    fun handle(ring: Ring, nowMillis: Long = System.currentTimeMillis()): Boolean =
-        when (
-            CallPlan.plan(
-                sentAtMillis = ring.sentAtMillis,
-                nowMillis = nowMillis,
-                ringsLikeCall = prefs.ringsLikeCall,
-                inCall = inCall(),
-                holdCalls = app.conduit.android.phone.PhoneSyncHooks.shouldHoldIncomingCalls?.invoke() == true,
-            )
-        ) {
+    fun handle(ring: Ring, nowMillis: Long = System.currentTimeMillis()): Boolean {
+        val plan = CallPlan.plan(
+            sentAtMillis = ring.sentAtMillis,
+            nowMillis = nowMillis,
+            ringsLikeCall = prefs.ringsLikeCall,
+            inCall = inCall(),
+            holdCalls = app.conduit.android.phone.PhoneSyncHooks.shouldHoldIncomingCalls?.invoke() == true,
+        )
+        DiagTraces.call.begin(if (ring.isTest) "test call" else "call from Hermes")
+        DiagTraces.call.note("Call arrived: ${plan.name}")
+        return when (plan) {
             CallPlan.Ring -> {
                 // A real call first, so answering starts its voice; the phone
                 // refusing one degrades to the notification ring, never silence.
                 if (ConduitCallManager.addIncomingCall(context, ring)) {
+                    DiagTraces.call.note("Rings as a phone call")
                     true
                 } else {
+                    DiagTraces.call.note("Rings as a notification")
                     showRingingUi(ring)
                     true
                 }
@@ -168,6 +172,7 @@ class IncomingCalls(private val context: Context, private val prefs: HermesCallP
             CallPlan.Missed, CallPlan.Busy -> { postMissed(ring); reportMissed(ring); true }
             CallPlan.Notify -> false
         }
+    }
 
     /**
      * Posts the ringing notification: the channel and its tone, Answer and

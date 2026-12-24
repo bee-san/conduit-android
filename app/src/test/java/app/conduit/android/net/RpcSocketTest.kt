@@ -582,6 +582,44 @@ class RpcSocketTest {
         assertEquals(SocketState.Open, s.state.value)
     }
 
+    // --- what Diagnostics & logs hears ---
+
+    private class RecordingTrace : RpcSocketTrace {
+        val drops = CopyOnWriteArrayList<String>()
+        val requests = CopyOnWriteArrayList<String>()
+        override fun dropped(cause: String, openForMs: Long) { drops += cause }
+        override fun requested(method: String, since: Long, error: Throwable?) { requests += "$method ${error?.javaClass?.simpleName}" }
+    }
+
+    @Test
+    fun `a drop is traced with its cause, a close of our own is not`() = runBlocking {
+        val listener = FakeServer()
+        val dropped = openSocket(listener)
+        val trace = RecordingTrace().also { dropped.trace = it }
+        listener.awaitSocket().close(1012, "chat Holiday plans")
+        withTimeout(5_000) { dropped.state.first { it == SocketState.Closed } }
+        assertEquals(listOf("closed by the gateway (1012)"), trace.drops)
+
+        val closed = openSocket(FakeServer())
+        closed.trace = trace
+        closed.close()
+        assertEquals(1, trace.drops.size)
+    }
+
+    @Test
+    fun `requests are traced by method, pings are not`() = runBlocking {
+        val s = openSocket(FakeServer(respond = { frame ->
+            val id = frame["id"]
+            if (frame["method"]?.jsonPrimitive?.contentOrNull == "bad") """{"jsonrpc":"2.0","id":$id,"error":{"code":-32000,"message":"no"}}"""
+            else """{"jsonrpc":"2.0","id":$id,"result":{}}"""
+        }), keepaliveIntervalMs = 30)
+        val trace = RecordingTrace().also { s.trace = it }
+        s.call("session.list")
+        runCatching { s.call("bad") }
+        delay(150)
+        assertEquals(listOf("session.list null", "bad RpcError"), trace.requests)
+    }
+
     @Test
     fun `socket stays open through two unanswered pings and closes on the third`() = runBlocking {
         val listener = FakeServer() // ignores ping: no frame answers it

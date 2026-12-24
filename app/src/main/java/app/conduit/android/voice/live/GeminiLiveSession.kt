@@ -1,5 +1,6 @@
 package app.conduit.android.voice.live
 
+import app.conduit.android.data.DiagTraces
 import app.conduit.android.data.tr
 import app.conduit.android.data.trf
 import kotlinx.coroutines.CancellationException
@@ -283,6 +284,7 @@ class GeminiLiveSession(
     private fun ended(connection: Connection) {
         if (stopped) return
         val close = connection.close
+        DiagTraces.liveCall.note("Socket closed (${close?.code ?: "no code"})")
         synchronized(lock) {
             if (handoff === connection) { handoff = null; return }
             if (active !== connection) return   // the old socket of a handover

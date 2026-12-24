@@ -1,8 +1,5 @@
 package app.conduit.android.ui
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -15,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -25,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,33 +36,48 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.conduit.android.data.ChatTrace
+import app.conduit.android.data.DeviceReport
+import app.conduit.android.data.DeviceReports
 import app.conduit.android.data.DiagEntry
 import app.conduit.android.data.DiagLog
+import app.conduit.android.data.DiagTraces
+import app.conduit.android.data.GatewayDiagnostics
 import app.conduit.android.data.tr
 import app.conduit.android.data.trf
+import app.conduit.android.net.SocketState
 import app.conduit.android.ui.theme.ConduitCapsuleIconButton
 import app.conduit.android.ui.theme.ConduitColors
 import app.conduit.android.ui.theme.ConduitControlCapsule
 import app.conduit.android.ui.theme.ConduitHairlineDivider
+import app.conduit.android.ui.theme.ConduitSectionHeader
 import app.conduit.android.ui.theme.ConduitSettingsCard
+import app.conduit.android.ui.theme.ConfirmationDialog
 import app.conduit.android.ui.theme.SettingsNoticeBanner
 import app.conduit.android.ui.theme.SettingsSubpageScaffold
-import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Settings > Diagnostics: what the app did recently, in an explicit redacted
- * log, with the host-running and last-event read-outs first.
+ * Settings > Diagnostics & logs (iOS `GatewayDiagnosticsSheet`): the gateway, what the last
+ * connection did, crashes and freezes, chat traces, the gateway's log, and the app's own redacted
+ * events. Nothing leaves the phone until the person copies, saves or shares it. [connection] is
+ * null on the sign-in screen, which has no gateway to ask.
  */
 @Composable
-fun DiagnosticsScreen(onBack: () -> Unit) {
+fun DiagnosticsScreen(onBack: () -> Unit, connection: ConduitConnection? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var confirmClear by remember { mutableStateOf(false) }
+    var gateway by remember { mutableStateOf<GatewayDiagnostics?>(null) }
+    var gatewayReads by remember { mutableIntStateOf(0) }
+    var gatewayLoading by remember { mutableStateOf(false) }
+    val connected = connection?.state?.collectAsStateWithLifecycle()?.value == SocketState.Open
+    var reports by remember { mutableStateOf<List<DeviceReport>>(emptyList()) }
+    var hasTraces by remember { mutableStateOf(false) }
     val entries by DiagLog.entries.collectAsStateWithLifecycle()
     val chatStatus by DiagLog.chatStatus.collectAsStateWithLifecycle()
     val directStatus by DiagLog.directStatus.collectAsStateWithLifecycle()
@@ -71,17 +85,32 @@ fun DiagnosticsScreen(onBack: () -> Unit) {
     var notice by remember { mutableStateOf<String?>(null) }
     var noticePositive by remember { mutableStateOf(false) }
 
-    LaunchedEffect(chatStatus.lastHostEventAt != null || directStatus.lastSweepAt != null) {
-        if (chatStatus.lastHostEventAt == null && directStatus.lastSweepAt == null) return@LaunchedEffect
+    suspend fun loadKept() = withContext(Dispatchers.IO) {
+        reports = DeviceReports(context).load()
+        hasTraces = !ChatTrace.shared.isEmpty
+    }
+    LaunchedEffect(Unit) { loadKept() }
+    // Read again when the connection comes or goes, so the parts agree.
+    LaunchedEffect(connected, gatewayReads) {
+        gatewayLoading = true
+        gateway = connection?.takeIf { connected }?.currentDashboardRequest()
+            ?.let { GatewayDiagnostics.load(it, connection.savedCredentials()?.profile ?: "default") }
+        gatewayLoading = false
+    }
+    // The ages below count up, and the last connection's steps may still be landing.
+    LaunchedEffect(Unit) {
         while (true) {
             now = System.currentTimeMillis()
             delay(1000)
         }
     }
 
+    val listState = rememberLazyListState()
     fun report(message: String, positive: Boolean) {
         notice = message
         noticePositive = positive
+        // The notice is the first row, and the button may be far below it.
+        scope.launch { listState.animateScrollToItem(0) }
     }
 
     val savePicker = rememberLauncherForActivityResult(
@@ -101,43 +130,45 @@ fun DiagnosticsScreen(onBack: () -> Unit) {
         }
     }
 
-    fun share() {
-        scope.launch {
-            val uri = withContext(Dispatchers.IO) {
-                runCatching {
-                    val text = DiagLog.snapshotText(context)
-                    val folder = File(context.cacheDir, "diagnostics").apply { mkdirs() }
-                    val file = File(folder, "conduit-diagnostics.txt").apply { writeText(text) }
-                    FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
-                }.getOrNull()
-            }
-            val shared = uri != null && runCatching {
-                val send = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_STREAM, uri)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    fun share(name: String, text: () -> String?) {
+        scope.launch { if (!shareTextFile(context, name, text)) report(tr("Couldn't share diagnostics."), false) }
+    }
+
+    if (confirmClear) {
+        ConfirmationDialog(
+            title = tr("Clear diagnostics?"),
+            message = tr("This deletes the events, device reports and chat traces on this phone. It can't be undone."),
+            confirmLabel = tr("Clear"),
+            isDestructive = true,
+            onDismiss = { confirmClear = false },
+            onConfirm = {
+                confirmClear = false
+                scope.launch {
+                    withContext(Dispatchers.IO) {
+                        DiagLog.clear(preserveDirectArmed = true)
+                        DiagTraces.clear()
+                        DeviceReports(context).clear()
+                        ChatTrace.shared.clear()
+                    }
+                    loadKept()
+                    report(tr("Diagnostics cleared."), true)
                 }
-                context.startActivity(Intent.createChooser(send, tr("Share")))
-            }.isSuccess
-            if (!shared) report(tr("Couldn't share diagnostics."), false)
-        }
+            },
+        )
     }
 
     BackHandler(onBack = onBack)
     SettingsSubpageScaffold(
-        title = tr("Diagnostics"),
+        title = tr("Diagnostics & logs"),
         onBack = onBack,
+        listState = listState,
         actions = {
             ConduitControlCapsule {
                 ConduitCapsuleIconButton(
                     icon = Icons.Rounded.ContentCopy,
                     contentDescription = tr("Copy"),
                     onClick = {
-                        val clipboard = context.getSystemService(ClipboardManager::class.java)
-                        val copied = runCatching {
-                            clipboard?.setPrimaryClip(ClipData.newPlainText(tr("Diagnostics"), DiagLog.snapshotText(context)))
-                            clipboard != null
-                        }.getOrDefault(false)
+                        val copied = copyText(context, DiagLog.snapshotText(context))
                         report(if (copied) tr("Diagnostics copied to clipboard.") else tr("Couldn't copy diagnostics."), copied)
                     },
                 )
@@ -149,20 +180,35 @@ fun DiagnosticsScreen(onBack: () -> Unit) {
                 ConduitCapsuleIconButton(
                     icon = Icons.Rounded.Share,
                     contentDescription = tr("Share"),
-                    onClick = { share() },
+                    onClick = { share("conduit-diagnostics.txt") { DiagLog.snapshotText(context) } },
                 )
                 ConduitCapsuleIconButton(
                     icon = Icons.Rounded.DeleteOutline,
                     contentDescription = tr("Clear"),
                     tint = ConduitColors.Destructive,
-                    onClick = {
-                        DiagLog.clear(preserveDirectArmed = true)
-                        report(tr("Diagnostics cleared."), true)
-                    },
+                    onClick = { confirmClear = true },
                 )
             }
         },
     ) {
+        notice?.let { message ->
+            item(key = "diagnostics-notice") {
+                SettingsNoticeBanner(message = message, isPositive = noticePositive, isError = !noticePositive)
+            }
+        }
+
+        if (connection != null) {
+            item(key = "diagnostics-gateway") {
+                GatewaySection(
+                    connected = connected,
+                    status = gateway?.status,
+                    loading = gatewayLoading,
+                    onRefresh = { gatewayReads++ },
+                    onRetry = { connection.savedCredentials()?.let(connection::resumeSaved) },
+                )
+            }
+        }
+
         item(key = "diagnostics-readouts") {
             val running = when (chatStatus.hostRunning) {
                 true -> tr("yes")
@@ -220,12 +266,25 @@ fun DiagnosticsScreen(onBack: () -> Unit) {
             }
         }
 
-        notice?.let { message ->
-            item(key = "diagnostics-notice") {
-                SettingsNoticeBanner(message = message, isPositive = noticePositive, isError = !noticePositive)
+        item(key = "diagnostics-connection") {
+            LastConnectionSection(report = remember(now) { DiagTraces.report() }) {
+                copyText(context, DiagTraces.fullReport().orEmpty())
             }
         }
+        item(key = "diagnostics-reports") {
+            DeviceReportsSection(reports) { share(DEVICE_REPORTS_FILE) { DeviceReports.export(reports) } }
+        }
+        item(key = "diagnostics-traces") {
+            ChatTracesSection(hasTraces) { share("conduit-chat-traces.txt") { ChatTrace.shared.export() } }
+        }
+        gateway?.let { gateway ->
+            item(key = "diagnostics-connectors") { ConnectorsSection(gateway.connectors) }
+            item(key = "diagnostics-gateway-logs") { GatewayLogsSection(gateway.logs) }
+        }
 
+        item(key = "diagnostics-events") {
+            ConduitSectionHeader(title = tr("Recent app events"), horizontalPadding = 0.dp)
+        }
         if (entries.isEmpty()) {
             item(key = "diagnostics-empty") {
                 Column(

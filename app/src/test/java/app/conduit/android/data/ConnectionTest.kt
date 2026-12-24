@@ -214,6 +214,43 @@ class ConnectionTest {
     }
 
     @Test
+    fun `the connection's trace has the sign-in, the drop, the reconnect and the return`() = runBlocking {
+        val first = FakeServer(respond = autoRespond())
+        answerByPath(first)
+        val conn = connection()
+        val trace = ConnectionTrace().also { conn.trace = it }
+        conn.signIn(tokenCreds())
+        assertEquals("sign-in", trace.timeline!!.trigger)
+        assertEquals(listOf("Signed in", "Socket open"), trace.timeline!!.steps.map { it.label.substringBefore(" (") }.filterNot { it.startsWith("Request") })
+
+        val back = async(Dispatchers.Default) { conn.reconnected.first() }
+        delay(50)
+        answerByPath(FakeServer(respond = autoRespond()))
+        first.closeServerSocket()
+        withTimeout(5_000) { back.await() }
+        val steps = trace.timeline!!.steps.map { it.label }
+        assertEquals("connection drop", trace.timeline!!.trigger)
+        assertTrue("$steps", "closed by the gateway (1000)" in steps.first() && steps.any { it.startsWith("Socket open (") })
+        assertFalse("no host in the trace", server.hostName in trace.report()!!)
+
+        conn.returnedFromBackground()
+        assertEquals(listOf("Socket kept"), trace.timeline!!.steps.map { it.label })
+        conn.signOut()
+        conn.returnedFromBackground()
+        assertEquals("signed out, a return is no connection", 1, trace.timeline!!.steps.size)
+    }
+
+    @Test
+    fun `a sign-in that fails says how in the trace`() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(403))
+        val conn = connection()
+        val trace = ConnectionTrace().also { conn.trace = it }
+        assertTrue(runCatching { conn.signIn(tokenCreds()) }.isFailure)
+        val step = trace.timeline!!.steps.last().label
+        assertTrue(step, step.startsWith("Connect failed after ") && step.endsWith(": sign-in refused"))
+    }
+
+    @Test
     fun `loopback null mode scrapes token fresh and connects`() = runBlocking {
         // GET / returns HTML embedding token; then ws upgrade
         server.enqueue(

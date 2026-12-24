@@ -7,6 +7,7 @@ import app.conduit.android.data.ChatIds
 import app.conduit.android.data.ChatState
 import app.conduit.android.data.Credentials
 import app.conduit.android.data.DiagLog
+import app.conduit.android.data.DiagTraces
 import app.conduit.android.data.HermesInboxItem
 import app.conduit.android.data.HermesInboxListResponse
 import app.conduit.android.data.HermesInboxStore
@@ -75,8 +76,10 @@ class ChatViewModelTest {
         HeldSends.clear()
         WaitingApprovalHandoff.clear()
         DiagLog.clear()
+        DiagTraces.clear()
     }
     @After fun tearDown() {
+        DiagTraces.clear()
         DiagLog.clear()
         WaitingApprovalHandoff.clear()
         Dispatchers.resetMain()
@@ -549,6 +552,49 @@ class ChatViewModelTest {
         conn.emitReconnected()
         advanceUntilIdle()
         assertEquals(listOf(hookKey, hookKey, realStored, realStored), conn.resumeCalls)
+    }
+
+    @Test
+    fun `the last Send tap's trace says what became of it, never the words`() = runTest {
+        val conn = FakeConnection()
+        val vm = ChatViewModel.forStored(conn, stored)
+        advanceUntilIdle()
+        assertTrue(DiagTraces.connection.report() == null)   // no connection is being timed here
+
+        vm.onComposerChange("buy oat milk")
+        vm.sendComposer()
+        advanceUntilIdle()
+        fun steps() = DiagTraces.send.timeline!!.steps.map { it.label.substringBefore(" (") }
+        assertEquals(listOf("Send tapped: text", "Hermes took it"), steps())
+
+        vm.send("a voice turn", voiceTurn = true)
+        advanceUntilIdle()
+        assertEquals("only the composer's own sends", 2, steps().size)
+
+        conn.sendError = RpcError(code = 4001, message = "session Holiday plans not found", data = null)
+        vm.onComposerChange("again")
+        vm.sendComposer()
+        advanceUntilIdle()
+        assertEquals("Send tapped: text", steps().first())
+        assertTrue("${steps()}", steps().last().startsWith("Send failed after") && steps().last().endsWith(": gateway error 4001"))
+        assertFalse(DiagTraces.send.report()!!.let { "oat" in it || "Holiday" in it || "again" in it })
+    }
+
+    @Test
+    fun `a message held while offline is followed into the reconnect`() = runTest {
+        val conn = FakeConnection()
+        val vm = ChatViewModel.forStored(conn, stored)
+        advanceUntilIdle()
+        conn.state.value = SocketState.Closed
+        advanceUntilIdle()
+        vm.onComposerChange("later")
+        vm.sendComposer()
+        advanceUntilIdle()
+        assertEquals(listOf("Send tapped: text", "Held until connected"), DiagTraces.send.timeline!!.steps.map { it.label })
+        conn.state.value = SocketState.Open
+        conn.emitReconnected()
+        advanceUntilIdle()
+        assertEquals("Hermes took it", DiagTraces.send.timeline!!.steps.last().label)
     }
 
     @Test

@@ -1,5 +1,6 @@
 package app.conduit.android.net
 
+import app.conduit.android.data.traceReason
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -41,6 +42,12 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /** Connection lifecycle of a [RpcSocket]. */
 enum class SocketState { Closed, Connecting, Open }
+
+/** What a socket tells Diagnostics & logs: each drop, and each request by its method's name alone. */
+interface RpcSocketTrace {
+    fun dropped(cause: String, openForMs: Long)
+    fun requested(method: String, since: Long, error: Throwable?)
+}
 
 /**
  * Pending call failed because the socket closed / failed. IOException-derived,
@@ -118,6 +125,9 @@ class RpcSocket(
 
     /** Connection lifecycle. */
     val state: StateFlow<SocketState> = _state.asStateFlow()
+
+    @Volatile var trace: RpcSocketTrace? = null
+    private var openedAt = 0L
 
     /** Profile scoping: when not `default`, `"profile": <name>` is added to params. */
     var profile: String? = null
@@ -309,17 +319,20 @@ class RpcSocket(
             throw RpcSocketClosedException("socket closed before frame could be sent")
         }
 
+        val sentAt = System.currentTimeMillis()
+        var failure: Throwable? = null
         return try {
             // run on a non-test dispatcher so the timeout is real time, never
             // a virtual-time scheduler
             withContext(Dispatchers.Default) {
                 withTimeout(timeoutMs) { deferred.await() }
             }
-        } catch (e: TimeoutCancellationException) {
-            pending.remove(id)
+        } catch (e: Throwable) {
+            failure = e
             throw e
         } finally {
             pending.remove(id)
+            if (method != GATEWAY_PING_METHOD && method != PING_METHOD) trace?.requested(method, sentAt, failure)
         }
     }
 
@@ -383,11 +396,16 @@ class RpcSocket(
         return scoped.takeIf { it.isNotEmpty() }
     }
 
-    private fun socketDown(cause: Throwable?, expectedGen: Int? = null): WebSocket? {
+    /** [dropped] says why an open socket went away by itself; null when the app closed it. */
+    private fun socketDown(cause: Throwable?, expectedGen: Int? = null, dropped: String? = null): WebSocket? {
         val detached = synchronized(stateLock) {
             val currentGen = socketGeneration.get()
             if (expectedGen != null && currentGen != expectedGen) return null
             socketGeneration.incrementAndGet()   // invalidate stale callbacks
+            // Before the state changes, so the reconnect it starts is traced after the drop.
+            if (dropped != null && _state.value == SocketState.Open) {
+                trace?.dropped(dropped, System.currentTimeMillis() - openedAt)
+            }
             _state.value = SocketState.Closed
             val previousSocket = webSocket
             webSocket = null
@@ -482,7 +500,7 @@ class RpcSocket(
                         // though the ping itself went unanswered
                         inboundFrames.get() != framesBeforePing -> failedPings.set(0)
                         failedPings.incrementAndGet() >= PING_FAILURES_BEFORE_CLOSE -> {
-                            socketDown(PingFailedException(), expectedGen = gen)
+                            socketDown(PingFailedException(), expectedGen = gen, dropped = "keepalive unanswered")
                             break
                         }
                     }
@@ -592,6 +610,7 @@ class RpcSocket(
                     accepted = true
                     this@RpcSocket.webSocket = webSocket
                     lastOpenedGeneration = gen
+                    openedAt = System.currentTimeMillis()
                     _state.value = SocketState.Open
                     completion = openCompletion
                 }
@@ -624,7 +643,7 @@ class RpcSocket(
             // Tear down this generation atomically before replying with close(),
             // so onClosed on OkHttp's writer thread sees the bumped generation
             // and cannot race a newer socket opening right away.
-            socketDown(null, expectedGen = gen)
+            socketDown(null, expectedGen = gen, dropped = "closed by the gateway ($code)")
             try {
                 webSocket.close(1000, null)
             } catch (ignored: Throwable) {
@@ -633,12 +652,12 @@ class RpcSocket(
         }
 
         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-            socketDown(null, expectedGen = gen)
+            socketDown(null, expectedGen = gen, dropped = "closed by the gateway ($code)")
         }
 
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
             val refused = response?.code == 401 || response?.code == 403
-            socketDown(if (refused) SocketSignInRefusedException(t) else t, expectedGen = gen)
+            socketDown(if (refused) SocketSignInRefusedException(t) else t, expectedGen = gen, dropped = traceReason(t))
         }
     }
 

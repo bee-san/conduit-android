@@ -1041,8 +1041,10 @@ fun ChatScreen(
         )
     }
 
+    val watch = rememberChatWatch(listState)
     suspend fun scrollToNewest() {
         val last = listState.layoutInfo.totalItemsCount - 1
+        if (last >= 0) watch.command("keep the newest row in view")
         if (last >= 0) listState.scrollToItem(last, scrollOffset = Int.MAX_VALUE)
     }
 
@@ -1455,6 +1457,7 @@ fun ChatScreen(
                             val rowIdx = displayMessages.indexOfFirst { it.id == activePinned.id }
                             if (rowIdx >= 0) {
                                 follow = TranscriptFollow(followsNewest = false)
+                                watch.command("jump to a pinned reply")
                                 scope.launch { listState.animateScrollToItem(rowIdx) }
                             }
                             if (pinnedMessages.size > 1) {
@@ -1671,6 +1674,7 @@ fun ChatScreen(
                                     Haptics.tap(view)
                                     if (pendingWaitingIndex in displayMessages.indices) {
                                         follow = TranscriptFollow(followsNewest = false)
+                                        watch.command("jump to a waiting question")
                                         scope.launch { listState.animateScrollToItem(pendingWaitingIndex) }
                                     }
                                 },
@@ -1700,6 +1704,7 @@ fun ChatScreen(
                                 onClick = {
                                     Haptics.tap(view)
                                     follow = TranscriptFollow(followsNewest = true)
+                                    watch.command("jump to the bottom")
                                     scope.launch {
                                         val target = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
                                         listState.animateScrollToItem(target)

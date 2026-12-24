@@ -43,6 +43,7 @@ import app.conduit.android.computer.ComputerLinkBus
 import app.conduit.android.computer.ComputerMailbox
 import app.conduit.android.computer.ComputerPairing
 import app.conduit.android.computer.DesktopOffer
+import app.conduit.android.data.DiagTraces
 import app.conduit.android.launch.BotLinkBus
 import app.conduit.android.launch.AgentWidgetOpenBus
 import app.conduit.android.launch.CallBotAction
@@ -1572,6 +1573,7 @@ fun AppNav(
         }
         if (signedInRoute) {
             Column(modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding()) {
+                CrashReportOverlay(app.deviceReports)
                 PhoneChangeOverlay(controller = app.phoneSyncController)
                 AgentSettingsOverlay(app.agentSettings)
             }
@@ -1693,8 +1695,10 @@ private fun ChatRoute(
         val opened = viewModel.awaitCallDestination(session)
         val sameDashboard = call.belongsTo(app.pushService.signedInDashboardId())
         if (opened && call.isLive && sameDashboard) {
+            DiagTraces.call.note("Chat ready, voice starts")
             readyCall = call
         } else {
+            DiagTraces.call.note("Chat didn't open for the call")
             ConduitCallManager.closeVoice(call)
         }
     }

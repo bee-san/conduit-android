@@ -194,6 +194,13 @@ class Connection(
     /** Connection lifecycle. */
     val state: StateFlow<SocketState> get() = socket.state
 
+    /** Where this connection notes its steps for Diagnostics & logs; the app sets it on the one people see. */
+    var trace: ConnectionTrace? = null
+        set(value) {
+            field = value
+            socket.trace = value
+        }
+
     private val _status = MutableStateFlow(ConnectionStatus())
 
     /**
@@ -435,6 +442,7 @@ class Connection(
      */
     suspend fun signIn(c: Credentials) {
         log("signIn")
+        trace?.begin("sign-in")
         val sameDashboard = credentials != null &&
             credentials?.baseUrl == c.baseUrl &&
             credentials?.mode == c.mode &&
@@ -660,6 +668,7 @@ class Connection(
         }
         // Start the initial connect without the 1 s backoff wait before
         // attaching the collector so the collector sees an active loop.
+        trace?.beginSaved()
         if (networkPathUsable && socket.state.value != SocketState.Open) {
             startReconnect(immediateFirst = true)
         }
@@ -815,6 +824,10 @@ class Connection(
      * be read (#1624).
      */
     fun returnedFromBackground() {
+        if (signedIn && !manualClose) {
+            trace?.begin("return to the app")
+            if (socket.state.value == SocketState.Open) trace?.note(StepTimeline.SOCKET_KEPT)
+        }
         quietReturnJob?.cancel()
         returningQuietly = true
         publishStatus()
@@ -3511,6 +3524,21 @@ class Connection(
         onAttemptModeRotated: ((AuthMode) -> Unit)? = null,
         onAttemptCfCookieCleared: (() -> Unit)? = null,
     ): Int {
+        val startedAt = System.currentTimeMillis()
+        return try {
+            openConnection(c, onAttemptModeRotated, onAttemptCfCookieCleared)
+        } catch (t: Throwable) {
+            trace?.note("Connect", startedAt, t)
+            throw t
+        }
+    }
+
+    private suspend fun openConnection(
+        c: Credentials,
+        onAttemptModeRotated: ((AuthMode) -> Unit)?,
+        onAttemptCfCookieCleared: (() -> Unit)?,
+    ): Int {
+        val startedAt = System.currentTimeMillis()
         // Every connect (sign-in, resume, each reconnect) sends the token of
         // the credentials it actually uses.
         applyCloudflareAccess(c)
@@ -3557,6 +3585,8 @@ class Connection(
         // mode = c.mode ?: Token(loopbackToken() ?: throw NotHermes); loopback scraped fresh each connect
         val mode: AuthMode = c.mode ?: AuthMode.Token(auth.loopbackToken() ?: throw AuthError.NotHermes)
         val url = socketUrlForConnect(auth, c.baseUrl, mode)
+        val signedInAt = System.currentTimeMillis()
+        trace?.note("Signed in", startedAt)
         log("connect to ${stripQuery(url)}")
         advertisedServerRequests = false   // a new socket says it again on its gateway.ready
         speaksSessionAuthority = false     // ditto: its gateway.ready says which shape this socket is
@@ -3566,6 +3596,7 @@ class Connection(
         modelConfirmTokens.clear()         // authority confirm tokens are scoped to the live socket
         socket.profile = c.profile
         val openedGen = socket.openReturningGeneration(url)
+        trace?.note(StepTimeline.SOCKET_OPEN, signedInAt)
         // `gateway.ready` also triggers this; asking here too means a frame
         // that arrives before the event collector is subscribed can't cost
         // the connection its clarifies.
@@ -3719,6 +3750,7 @@ class Connection(
             if (!(immediateFirst && attempt == 0)) {
                 val delayMs = delays(attempt)
                 log("reconnect attempt=$attempt delayMs=$delayMs")
+                if (delayMs > 0) trace?.note("Next try in ${delayMs / 1000} s")
                 awaitRetryOrBackoff(delayMs)
                 // A backed-off cycle that runs counts, as iOS counts one when
                 // it runs (AppState+Connection.swift:1359): after three the

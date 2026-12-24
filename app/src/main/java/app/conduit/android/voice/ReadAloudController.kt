@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.conduit.android.data.DiagTraces
 import app.conduit.android.data.VoiceBackend
 import app.conduit.android.data.tr
 import app.conduit.android.ui.InlineAudio
@@ -239,15 +240,21 @@ class ReadAloudController(
         }
         val initialText = if (isAuto) autoForwarded else content
         val shouldFinish = if (isAuto) autoDone else finish
+        DiagTraces.readAloud.begin("Read Aloud")
+        DiagTraces.readAloud.note("Voice: ${prefs.speechOutput.key}, speed ${speed.rate}")
         val stream = speaker.beginStream(
             output = prefs.speechOutput,
             rate = speed.rate,
             onStart = {
-                if (activeSerial == serial && state is State.Preparing) state = State.Playing(nowReading?.messageId ?: messageId)
+                if (activeSerial == serial && state is State.Preparing) {
+                    DiagTraces.readAloud.note("Playing")
+                    state = State.Playing(nowReading?.messageId ?: messageId)
+                }
             },
             onEnd = { outcome ->
                 // A reading taken over by another has already moved on.
                 if (activeSerial != serial) return@beginStream
+                DiagTraces.readAloud.end(outcome.javaClass.simpleName)
                 val endId = nowReading?.messageId ?: messageId
                 if (autoId == endId) {
                     if (outcome is ReplySpeaker.Outcome.Failed) autoStoppedId = endId
@@ -268,6 +275,7 @@ class ReadAloudController(
         InlineAudio.pause()
         if (autoId != null) autoStoppedId = autoId
         clearAuto()
+        DiagTraces.readAloud.end("Stopped")
         activeSerial++
         speaker.stop()
         finishReading(if (nowReading != null) State.Idle else null)
@@ -276,6 +284,7 @@ class ReadAloudController(
     fun togglePause() {
         if (state !is State.Playing) return
         if (isPaused) { speaker.resume(); isPaused = false } else { speaker.pause(); isPaused = true }
+        DiagTraces.readAloud.note(if (isPaused) "Paused" else "Resumed")
     }
 
     /** The player's speed: retimes the reply playing and becomes the setting for later ones (iOS `setSpeed`). */

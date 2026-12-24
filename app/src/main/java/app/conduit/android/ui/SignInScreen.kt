@@ -1144,7 +1144,7 @@ private fun ConnectionHelpCard(
             modifier = Modifier.fillMaxWidth(),
         )
         ConduitAccentButton(
-            label = tr("Diagnostics"),
+            label = tr("Diagnostics & logs"),
             icon = Icons.Rounded.BugReport,
             onClick = onOpenDiagnostics,
             style = AccentButtonStyle.TONAL,

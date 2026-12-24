@@ -1,5 +1,7 @@
 package app.conduit.android.ui
 
+import app.conduit.android.data.DiagTraces
+import app.conduit.android.data.StepTimeline
 import app.conduit.android.data.tr
 import app.conduit.android.data.trf
 import androidx.lifecycle.ViewModel
@@ -1019,6 +1021,7 @@ class ChatViewModel(
             app.conduit.android.location.LocationHooks.messageSent?.invoke()
             _attachments.value.forEach { AttachmentStaging.delete(it) }
             _attachments.value = emptyList()
+            DiagTraces.send.note(composerTap, "Slash command")
             runSlash(slash)
             return
         }
@@ -1468,7 +1471,21 @@ class ChatViewModel(
     }
 
     /** Convenience: send current composer text. */
-    fun sendComposer() = send(_composer.value)
+    fun sendComposer() {
+        composerTap = DiagTraces.send.tapped(
+            hasText = _composer.value.isNotBlank(),
+            files = _attachments.value.size,
+            screenshot = screenQuestions?.pendingFor(trackedSessionIds(), dashboardIdProvider()) != null,
+        )
+        try {
+            send(_composer.value)
+        } finally {
+            composerTap = null
+        }
+    }
+
+    /** The Send tap being handled, for the trace of what became of it; null for every other send. */
+    private var composerTap: Int? = null
 
     /**
      * A reply push's Reply (iOS issue 3607) or Bots Home's Ask: its words, sent in this chat as
@@ -1833,7 +1850,10 @@ class ChatViewModel(
             return
         }
         val allAttachments = listOfNotNull(pendingScreenshot?.attachment) + attachments
+        val tap = composerTap
+        val tappedAt = System.currentTimeMillis()
         if (mustHold) {
+            DiagTraces.send.note(tap, "Not sent: files can't wait for the connection")
             pendingScreenshot?.let { screenQuestions?.restorePending(it, trackedSessionIds()) }
             if (deleteOnFailure) attachments.forEach { AttachmentStaging.delete(it) }
             applyImmediate {
@@ -1875,10 +1895,13 @@ class ChatViewModel(
                 // the main thread's (iOS does the same detached).
                 val staged = withContext(ioDispatcher) { stageUploads(target, allAttachments) }
                 stagedImages = staged.imagePaths
+                DiagTraces.send.note(tap, "Files uploaded", tappedAt)
                 continueOpenConnection()
                 deliver(target, mode, AttachmentText.promptText(outbound, staged.fileReferences), staged.imagePaths, voiceTurn = voiceTurn, spoken = spoken)
+                DiagTraces.send.note(tap, "Hermes took it", tappedAt)
                 report(true)
             } catch (t: Throwable) {
+                DiagTraces.send.note(tap, "Send", tappedAt, t)
                 val failedDetaches = if (target.isNotBlank()) detachOrRemember(target, stagedImages) else emptyList()
                 val baseError = when (t) {
                     is AttachmentTooLarge, is PendingDetachException -> t.message.orEmpty()
@@ -2049,8 +2072,10 @@ class ChatViewModel(
                 sendOrHold(draft, outbound, mode, reference, bypassRunningGuard = true, voiceTurn = voiceTurn, spoken = spoken)
             }
         ) return
+        val tap = composerTap
+        val tappedAt = System.currentTimeMillis()
         if (mustHold) {
-            hold(outbound, mode, draftText = draft, reference = reference, voiceTurn = voiceTurn, spoken = spoken)
+            hold(outbound, mode, draftText = draft, reference = reference, voiceTurn = voiceTurn, spoken = spoken, tap = tap)
             return
         }
         applyImmediate { ChatReducer.userSent(it, outbound) }   // append user message immediately
@@ -2065,7 +2090,9 @@ class ChatViewModel(
                 flushPendingDetaches(target)   // a message this stops must not continue the card
                 continueOpenConnection()
                 deliver(target, mode, outbound, submissionId = submissionId, voiceTurn = voiceTurn, spoken = spoken)
+                DiagTraces.send.note(tap, "Hermes took it", tappedAt)
             } catch (t: Throwable) {
+                DiagTraces.send.note(tap, "Send", tappedAt, t)
                 if (t is RpcSocketClosedException) {
                     // The socket went down under the send: the row stays, held until
                     // a reconnect can say whether Hermes has it (certainlyNotSent).
@@ -2079,6 +2106,7 @@ class ChatViewModel(
                         submissionId = submissionId,
                         voiceTurn = voiceTurn,
                         spoken = spoken,
+                        tap = tap,
                     )
                     return@launch
                 }
@@ -2187,6 +2215,7 @@ class ChatViewModel(
         submissionId: String = UUID.randomUUID().toString(),
         voiceTurn: Boolean = false,
         spoken: Boolean = voiceTurn,
+        tap: Int? = null,
     ): Boolean {
         retryPendingRekey()
         val held = HeldSends.Held(
@@ -2221,6 +2250,7 @@ class ChatViewModel(
         // back to the app shows from now (iOS `endQuietReturn`,
         // AppState+PendingSend.swift:193).
         connection.endQuietReturn()
+        DiagTraces.send.hold(tap, held.id)
         showHeldRow(held, clearBusy = true)
         if (clearComposer) {
             _composer.value = ""
@@ -3302,10 +3332,13 @@ class ChatViewModel(
         } else {
             emptyList()
         }
+        val startedAt = System.currentTimeMillis()
         return try {
             TapChat.resumeWithFallback(stored, alternates) { candidate -> connection.resume(candidate, profile) }
-        } catch (e: RpcError) {
-            if (TapChat.isNotFound(e)) resumeResult.compareAndSet(null, false)
+                .also { DiagTraces.connection.note(StepTimeline.CHAT_READY, startedAt) }
+        } catch (e: Throwable) {
+            DiagTraces.connection.note("Chat open", startedAt, e)
+            if (e is RpcError && TapChat.isNotFound(e)) resumeResult.compareAndSet(null, false)
             throw e
         }
     }
@@ -3771,12 +3804,14 @@ class ChatViewModel(
                     voiceTurn = held.voiceTurn,
                     spoken = held.spoken,
                 )
+                DiagTraces.send.note(DiagTraces.send.tapOf(held.id), "Hermes took it")
                 if (!HeldSends.settleDelivered(key, held.id)) {
                     applyImmediate { it.copy(error = tr("Couldn't update queued message. Try again."), busy = false) }
                     return
                 }
                 markHeldDelivered(held.id)
             } catch (t: Throwable) {
+                DiagTraces.send.note(DiagTraces.send.tapOf(held.id), "Send", error = t)
                 if (t is CancellationException && t !is TimeoutCancellationException) {
                     HeldSends.settlePending(key, held.id, possiblySent = true, clearError = false)
                     throw t
@@ -4912,8 +4947,10 @@ object HeldSends {
             val held = next() ?: return
             try {
                 send(live, held.text)
+                DiagTraces.send.note(DiagTraces.send.tapOf(held.id), "Hermes took it")
                 remove(key, held.id)
             } catch (t: Throwable) {
+                DiagTraces.send.note(DiagTraces.send.tapOf(held.id), "Send", error = t)
                 // A timeout or a dropped answer may follow a written frame: its chat checks the transcript.
                 if (!certainlyNotSent(t)) markPossiblySent(key, held.id)
                 if (t is CancellationException && t !is TimeoutCancellationException) throw t
