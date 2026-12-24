@@ -916,6 +916,9 @@ object Parse {
                 )
             }
 
+            "session.control.update" -> SessionControlSnapshot.from(payload)
+                ?.let { StreamEvent.SessionControl(sessionId, it) }
+
             "message.interrupted", "session.interrupted", "interrupted" ->
                 StreamEvent.Interrupted(sessionId = sessionId)
 
@@ -1242,6 +1245,9 @@ object Parse {
             else -> output?.let(SlashExecResult::Print)
         } ?: SlashExecResult.Empty
     }
+
+    /** Commands that change the chat's goal, loop or heartbeat, old names included (iOS `sessionControlCommands`). */
+    val sessionControlCommands: Set<String> = setOf("goal", "subgoal", "loop", "proactive", "heartbeat", "hb")
 
     /** What a `slash.exec` result prints: an exec/plugin output, a prefill notice, an alias's output. */
     fun slashOutput(result: JsonElement): String? = slashExecResult(result).printedText

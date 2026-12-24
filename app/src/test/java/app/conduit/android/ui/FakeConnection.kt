@@ -19,6 +19,9 @@ import app.conduit.android.proto.ReactionResult
 import app.conduit.android.proto.ReactionTarget
 import app.conduit.android.proto.RedirectOutcome
 import app.conduit.android.proto.SessionCompress
+import app.conduit.android.proto.SessionControlAction
+import app.conduit.android.proto.SessionControlAnswer
+import app.conduit.android.proto.SessionControlSnapshot
 import app.conduit.android.proto.SessionSummary
 import app.conduit.android.proto.SessionUsageReadout
 import app.conduit.android.proto.SlashCatalog
@@ -102,6 +105,12 @@ class FakeConnection(val signInError: Throwable? = null) : ConduitConnection {
     var slashExecError: Throwable? = null
     var slashExecHandler: ((String, String) -> SlashExecResult)? = null
     val slashExecCalls = mutableListOf<Pair<String, String>>()   // (id, command)
+
+    // goal, loop and heartbeat
+    var sessionControlRead: suspend (String) -> SessionControlSnapshot? = { null }
+    var sessionControlRun: suspend (SessionControlAction) -> SessionControlAnswer = { SessionControlAnswer(null, null) }
+    val sessionControlReads = mutableListOf<String>()
+    val sessionControlCalls = mutableListOf<Triple<String, SessionControlAction, Int?>>()   // (id, action, index)
 
     // interrupt
     val interruptCalls = mutableListOf<String>()
@@ -346,6 +355,16 @@ class FakeConnection(val signInError: Throwable? = null) : ConduitConnection {
         slashExecHandler?.let { return it(id, command) }
         slashExecError?.let { throw it }
         return slashExecResult
+    }
+
+    override suspend fun sessionControl(id: String): SessionControlSnapshot? {
+        sessionControlReads += id
+        return sessionControlRead(id)
+    }
+
+    override suspend fun runSessionControl(id: String, action: SessionControlAction, index: Int?): SessionControlAnswer {
+        sessionControlCalls += Triple(id, action, index)
+        return sessionControlRun(action)
     }
 
     override suspend fun interrupt(id: String) { interruptCalls += id }

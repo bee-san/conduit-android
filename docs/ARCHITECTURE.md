@@ -240,7 +240,10 @@ One active dashboard + profile at a time (`Connection` in `data/Connection.kt`; 
   Connect cards are ordinary events, not server requests: `connection.request` opens one and each `connection.update` carries the whole
   operation again (`ConnectionActivity.over` drops older frames by `seq`), answered with `connection.respond`, `connectors.connect
   {reconnect}` or `connectors.operation.wake` through `Connection.answerConnection`. They are live-only too, restored from
-  `session.resume`'s `pending_connection`.
+  `session.resume`'s `pending_connection`. A chat's goal, loop and heartbeat (`ui/SessionControls.kt`, drawn by `SessionControlDock`)
+  are read with `session.control.read` after every resume and `/goal` or `/loop`, replaced by each `session.control.update`, and changed
+  with `session.control {action}`. When an action's `dispatch` has the type `send`, its `message` is a turn the client has to submit:
+  Hermes marks a resumed goal active but starts nothing itself.
 - **Everything else is REST** via `net/DashboardHttp.kt`: core `/api/...` routes, the host plugin's
   `/api/plugins/conduit_push/*` routes through `Connection.dashboardPluginRequest` (its profile parameter adapts to advertised plugin
   capabilities: `?profile=` vs `?conduit_profile=`, omitted for `default`), and signed audio sockets via `Connection.openAudioSocket`

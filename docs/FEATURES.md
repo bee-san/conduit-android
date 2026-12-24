@@ -728,6 +728,25 @@ app, MCP server, plugin or skill.
 - A card that suggests apps lists them, but browsing the app directory isn't on
   Android yet.
 
+### Goal, loop and heartbeat above the composer
+
+A chat with a standing goal, loop or heartbeat shows each one above the
+composer: how far the goal is (`turn 3 of 20`), how often the loop or heartbeat
+runs, what it is for, and a loop's end condition. Set them with `/goal` (`/goal
+add` for an extra criterion) and `/loop`; Hermes runs both. The ⋯ menu on a row
+pauses or resumes it, takes off a goal's extra criteria one by one, or ends it.
+Ending one, or removing every criterion, asks first. Hermes' answer shows under
+the rows for a few seconds; a refusal stays until the next action. Changes made
+on another device show up by themselves. The menus are off while Conduit is
+reconnecting. The rows step aside while an approval waits or `/` or `@`
+suggestions are open, and on a phone held sideways while the keyboard is up.
+
+Three things differ from iOS. Resuming a goal also sends the turn Hermes hands
+back, so the goal goes on at once (after the reply that is running, if there is
+one). A loop that sets its own pace shows the pace it has now, and a loop
+started with `--times` counts to that number. A Hermes without
+`session.control.read` shows no rows; the commands still work.
+
 ### In-chat model and reasoning picker
 
 Picking a model or reasoning effort inside a chat switches only that session
