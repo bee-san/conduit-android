@@ -217,7 +217,7 @@ class PagesUiTest {
         waitFor("Open")
         composeRule.onNodeWithText("Open").performClick()
         waitFor("Done")
-        composeRule.onAllNodesWithText("Search Live Pages").assertCountEquals(0)
+        composeRule.onNodeWithContentDescription("Refresh").assertDoesNotExist() // The list's own button, there before its rows.
     }
 
     @Test fun `the list is searched, and a bot's page names the bot`() {
