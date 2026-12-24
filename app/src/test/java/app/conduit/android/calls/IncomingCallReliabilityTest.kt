@@ -16,6 +16,7 @@ import android.telecom.CallEndpoint
 import android.telecom.Connection
 import android.telecom.DisconnectCause
 import app.conduit.android.MainActivity
+import app.conduit.android.data.DiagTraces
 import app.conduit.android.data.HermesAutoAnswer
 import app.conduit.android.data.HermesCallPrefs
 import app.conduit.android.proto.HermesCallRequest
@@ -463,4 +464,26 @@ class IncomingCallReliabilityTest {
     }
 
     private fun audioWait() = checkNotNull(ConduitCallManager.pendingAudioWait())
+
+    @Test
+    fun `the call's trace follows it from the ring to the end, and a second ring doesn't erase it`() {
+        DiagTraces.call.clear()
+        val call = AnsweredCall(ring("first"), null, null)
+        try {
+            calls.handle(ring("first"))
+            assertEquals("Call arrived: Ring", DiagTraces.call.timeline!!.steps.first().label)
+            assertTrue(ConduitCallManager.openVoice(call))
+            val steps = DiagTraces.call.timeline!!.steps
+            assertEquals("Opening the call's chat", steps.last().label)
+
+            app.getSystemService(AudioManager::class.java).mode = AudioManager.MODE_IN_COMMUNICATION
+            calls.handle(ring("second"))
+            assertEquals(steps.map { it.label } + "Call arrived: Busy", DiagTraces.call.timeline!!.steps.map { it.label })
+        } finally {
+            ConduitCallManager.closeVoice(call)
+            app.getSystemService(AudioManager::class.java).mode = AudioManager.MODE_NORMAL
+        }
+        assertEquals("Voice closed", DiagTraces.call.timeline!!.steps.last().label)
+        DiagTraces.call.clear()
+    }
 }
