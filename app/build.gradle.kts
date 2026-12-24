@@ -87,6 +87,12 @@ android {
             it.maxHeapSize = "2g"
             it.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
             it.systemProperty("robolectric.logging.enabled", "false")
+            it.doFirst {
+                val out = File(layout.buildDirectory.get().asFile, "cp").apply { mkdirs() }
+                (this as Test).classpath.files.filter { f -> f.exists() }.forEachIndexed { i, f ->
+                    f.copyRecursively(File(out, "%03d-".format(i) + f.name), overwrite = true)
+                }
+            }
         }
     }
 
