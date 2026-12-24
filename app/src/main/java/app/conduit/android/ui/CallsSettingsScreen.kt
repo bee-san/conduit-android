@@ -86,9 +86,11 @@ import app.conduit.android.ui.theme.ConduitSectionHeader
 import app.conduit.android.ui.theme.ConduitSettingsCard
 import app.conduit.android.ui.theme.SettingsBadgeRow
 import app.conduit.android.ui.theme.SettingsNoticeBanner
+import app.conduit.android.ui.theme.SettingsRowTitle
 import app.conduit.android.ui.theme.SettingsSegmentedBar
 import app.conduit.android.ui.theme.SettingsSubpageScaffold
 import app.conduit.android.ui.theme.SettingsToggleRow
+import app.conduit.android.ui.theme.settingsSearchAnchor
 import kotlinx.coroutines.launch
 
 /**
@@ -317,11 +319,7 @@ fun CallsSettingsScreen(
                                             .padding(14.dp),
                                         verticalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
-                                        Text(
-                                            text = tr("Answer automatically"),
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = ConduitColors.TextPrimary,
-                                        )
+                                        SettingsRowTitle(tr("Answer automatically"))
                                         SettingsSegmentedBar(
                                             options = HermesAutoAnswer.entries,
                                             selectedOption = autoAnswer,
@@ -553,11 +551,7 @@ fun CallsSettingsScreen(
                             )
                         }
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = tr("Full-screen lock-screen alerts"),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = ConduitColors.TextPrimary,
-                            )
+                            SettingsRowTitle(tr("Full-screen lock-screen alerts"))
                             Text(
                                 text = tr("Allow full-screen incoming call notifications and unrestricted background delivery so Hermes can ring reliably."),
                                 style = MaterialTheme.typography.bodySmall,
@@ -639,6 +633,7 @@ private fun CallGapPickerRow(title: String, value: String, choices: List<String>
                 .heightIn(min = 44.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .clickable { open = true }
+                .settingsSearchAnchor(title)
                 .padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -735,11 +730,7 @@ private fun StepperRow(title: String, value: Int, bounds: IntRange, onChange: (I
 @Composable
 private fun RulesField(text: String, max: Int, onChange: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            text = tr("What's worth a call"),
-            style = MaterialTheme.typography.titleSmall,
-            color = ConduitColors.TextPrimary,
-        )
+        SettingsRowTitle(tr("What's worth a call"))
         OutlinedTextField(
             value = text,
             onValueChange = onChange,

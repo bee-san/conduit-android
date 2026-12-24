@@ -38,7 +38,9 @@ def pattern_of(lit):
     return p
 
 def kt_files(sub=''):
-    return sorted(glob.glob(os.path.join(SRC, sub, '**/*.kt'), recursive=True))
+    """The app's sources, without the Settings search index: its words are copied from the pages, which are read themselves."""
+    files = glob.glob(os.path.join(SRC, sub, '**/*.kt'), recursive=True)
+    return sorted(f for f in files if not f.endswith('SettingsSearchIndex.kt'))
 
 def tr_patterns(src):
     """Patterns of the literals handed straight to tr()/trf(), joined across

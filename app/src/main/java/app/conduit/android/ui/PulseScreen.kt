@@ -177,6 +177,7 @@ import app.conduit.android.ui.theme.SettingsToggleRow
 import app.conduit.android.ui.theme.bottomChromeInsets
 import app.conduit.android.ui.theme.conduitSoftEdgeFade
 import app.conduit.android.ui.theme.rememberReduceMotion
+import app.conduit.android.ui.theme.settingsSearchAnchor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonNull
@@ -2863,6 +2864,7 @@ private fun PulseSettingsSubpage(
                                         text = tr("Nudging"),
                                         style = MaterialTheme.typography.labelLarge,
                                         color = ConduitColors.TextSecondary,
+                                        modifier = Modifier.fillMaxWidth().settingsSearchAnchor(tr("Nudging"), markOutset = 6.dp),
                                     )
                                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         PulseNudgeText.levels.forEach { level ->
@@ -2919,6 +2921,7 @@ private fun PulseSettingsSubpage(
                                             text = tr("Morning brief"),
                                             style = MaterialTheme.typography.bodyLarge,
                                             color = ConduitColors.TextPrimary,
+                                            modifier = Modifier.settingsSearchAnchor(tr("Morning brief"), markOutset = 6.dp),
                                         )
                                     }
                                     TextButton(
@@ -3020,6 +3023,7 @@ private fun PulseSettingsSubpage(
                                         text = tr("Quiet days"),
                                         style = MaterialTheme.typography.labelLarge,
                                         color = ConduitColors.TextSecondary,
+                                        modifier = Modifier.fillMaxWidth().settingsSearchAnchor(tr("Quiet days"), markOutset = 6.dp),
                                     )
                                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         (0..6).forEach { day ->

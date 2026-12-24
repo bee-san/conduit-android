@@ -416,7 +416,7 @@ class ConduitApp : Application() {
             listener,
         )
 
-    /** App self-updater watching GitHub Releases (Settings > App > Updates). */
+    /** App self-updater watching GitHub Releases (Settings > Updates). */
     lateinit var appUpdater: app.conduit.android.update.AppUpdateController
         private set
 

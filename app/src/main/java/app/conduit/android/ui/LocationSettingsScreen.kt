@@ -104,6 +104,7 @@ import app.conduit.android.ui.theme.SettingsSegmentedBar
 import app.conduit.android.ui.theme.SettingsStatusPill
 import app.conduit.android.ui.theme.SettingsSubpageScaffold
 import app.conduit.android.ui.theme.SettingsToggleRow
+import app.conduit.android.ui.theme.settingsSearchAnchor
 import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
@@ -750,6 +751,7 @@ private fun LocationSectionCard(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
+                modifier = Modifier.fillMaxWidth().settingsSearchAnchor(title, markOutset = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {

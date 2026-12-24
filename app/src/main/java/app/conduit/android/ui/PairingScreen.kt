@@ -111,6 +111,7 @@ import app.conduit.android.ui.theme.ConduitHairlineDivider
 import app.conduit.android.ui.theme.ConduitSectionHeader
 import app.conduit.android.ui.theme.ConduitSettingsCard
 import app.conduit.android.ui.theme.ConfirmationDialog
+import app.conduit.android.ui.theme.LocalSettingsLanding
 import app.conduit.android.ui.theme.SettingsBadgeRow
 import app.conduit.android.ui.theme.SettingsNoticeBanner
 import app.conduit.android.ui.theme.SettingsSegmentedBar
@@ -1668,7 +1669,14 @@ private fun NotificationTypesCard(
     enabled: Boolean,
     onUpdate: ((NotificationPreferences) -> NotificationPreferences) -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
+    val landing = LocalSettingsLanding.current
+    var expanded by remember { mutableStateOf(tr("Notification types") in landing?.titles.orEmpty()) }
+    ConduitSectionHeader(
+        title = tr("Notification types"),
+        collapsed = !expanded,
+        onToggleCollapse = { expanded = !expanded },
+        horizontalPadding = 0.dp,
+    )
     val toggles = listOf(
         NotificationTypeToggle(tr("Replies & Bot Chat"), tr("Finished replies in chats, Bot Chats, and scheduled jobs"), prefs.responseReady) { p, on -> p.copy(responseReady = on) },
         NotificationTypeToggle(tr("Approvals"), tr("Tool and command approvals waiting on you"), prefs.approvalNeeded) { p, on -> p.copy(approvalNeeded = on) },
@@ -1678,12 +1686,6 @@ private fun NotificationTypesCard(
         NotificationTypeToggle(tr("Room invites & asks"), tr("Linked Room invitations and cross-bot asks"), prefs.roomInvite && prefs.phoneChanges) { p, on -> p.copy(roomInvite = on, phoneChanges = on) },
         NotificationTypeToggle(tr("Inbox feeds"), tr("Reports posted to your Inbox feeds"), prefs.feedReport) { p, on -> p.copy(feedReport = on) },
         NotificationTypeToggle(tr("Calls from Hermes"), tr("Incoming rings when Hermes calls you"), prefs.calls) { p, on -> p.copy(calls = on) },
-    )
-    ConduitSectionHeader(
-        title = tr("Notification types"),
-        collapsed = !expanded,
-        onToggleCollapse = { expanded = !expanded },
-        horizontalPadding = 0.dp,
     )
     AnimatedVisibility(
         visible = expanded,

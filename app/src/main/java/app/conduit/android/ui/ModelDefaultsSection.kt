@@ -35,6 +35,7 @@ import app.conduit.android.data.ReasoningLevel
 import app.conduit.android.net.dashboardErrorMessage
 import app.conduit.android.ui.theme.ConduitColors
 import app.conduit.android.ui.theme.ConduitDropdownMenu
+import app.conduit.android.ui.theme.settingsSearchAnchor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -164,6 +165,7 @@ internal fun MenuRow(label: String, value: String, choices: List<Pair<String, St
                 .heightIn(min = 48.dp)
                 .background(ConduitColors.overlay(0.05f), RoundedCornerShape(12.dp))
                 .clickable(role = Role.Button) { open = true }
+                .settingsSearchAnchor(tr(label))
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

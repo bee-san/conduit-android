@@ -13,6 +13,7 @@ Validates:
   5. No sensitive local build/signing/Firebase files and no build artifacts
      (`.pyc`, `__pycache__/`) tracked in git.
   6. Kotlin UI code calls DropdownMenu only through the themed ConduitDropdownMenu wrapper.
+  7. Settings search's index (SettingsSearchIndex.kt) matches the Settings pages.
 """
 
 from __future__ import annotations
@@ -23,6 +24,8 @@ import re
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
+
+import settings_search_index
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 RES = os.path.join(ROOT, "app", "src", "main", "res")
@@ -495,6 +498,7 @@ def main() -> int:
     check_ci_aggregator(errors)
     check_dropdown_menu_wrapper(errors)
     check_tracked_secrets(errors)
+    settings_search_index.check(errors)
 
     if errors:
         print(f"Repo checks failed ({len(errors)} issue(s)):", file=sys.stderr)
@@ -505,7 +509,7 @@ def main() -> int:
     parser = "parsed" if yaml_parser_available() else "structure only (PyYAML unavailable)"
     print(
         "Repo checks passed: l10n XML resources, AndroidManifest invariants, "
-        f"workflow YAML ({parser}), CI aggregator job, dropdown menu wrapper, tracked-file guard."
+        f"workflow YAML ({parser}), CI aggregator job, dropdown menu wrapper, tracked-file guard, Settings search index."
     )
     return 0
 

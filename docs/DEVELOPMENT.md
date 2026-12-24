@@ -183,7 +183,7 @@ python3 -m unittest discover -s tools/l10n -p "test_*.py" -v
 ```
 
 On failure it prints every issue to stderr and exits 1; on success it prints a one-line pass
-message. It enforces six groups of invariants:
+message. It enforces seven groups of invariants:
 
 ### 1. Localization XML resources
 
@@ -275,6 +275,18 @@ If `git ls-files` itself fails, this one check is silently skipped; the other gr
 ### 6. Themed dropdown menus
 
 Every `.kt` file under `app/src/main/java` except `theme/ConduitChrome.kt` uses `ConduitDropdownMenu`, not raw `DropdownMenu`, so menus keep the app's theme.
+
+### 7. Settings search index
+
+`ui/SettingsSearchIndex.kt` is generated from the Settings pages' sources, and the check fails while it is behind them.
+After adding, renaming or moving a card or row on a Settings page, run:
+
+```sh
+python3 tools/ci/settings_search_index.py
+```
+
+A new Settings page also needs a `SettingsPage` entry, a row in `ui/SettingsHome.kt`, and a line in the script's `PAGES`.
+A new kind of row or heading calls `Modifier.settingsSearchAnchor(title)` and goes into the script's `ROWS` or `HEADINGS`.
 
 Unit tests live in `tools/ci/test_check_repo.py`: placeholder counting ignores escaped `%%`;
 XML parsing detects duplicate keys and malformed XML; workflow shape rules reject a job without a

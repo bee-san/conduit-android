@@ -43,6 +43,8 @@ import androidx.compose.material3.MenuItemColors
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -422,7 +424,8 @@ fun conduitMenuItemColors(
 
 /**
  * Shared scaffold for Settings sub-screens: [ConduitBackdrop] + [ConduitTopBar] +
- * [ReadableContentWidth] scrollable [LazyColumn] with [conduitSoftEdgeFade].
+ * [ReadableContentWidth] scrollable [LazyColumn] with [conduitSoftEdgeFade]. Opened from a
+ * Settings search result, it lands on that setting ([SettingsLanding]).
  */
 @Composable
 fun SettingsSubpageScaffold(
@@ -439,6 +442,8 @@ fun SettingsSubpageScaffold(
     val bottomChrome = LocalShellBottomChrome.current
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val bottomClearance = maxOf(SettingsBottomClearance, bottomChrome + 24.dp, navBarBottom + 32.dp)
+    val landing = remember { SettingsLanding.take() }
+    LaunchedEffect(landing) { landing?.land(listState) }
 
     ConduitBackdrop(
         modifier = modifier,
@@ -456,20 +461,22 @@ fun SettingsSubpageScaffold(
                 maxWidth = ConduitReadableWidth.SETTINGS_BASE,
                 modifier = Modifier.weight(1f),
             ) {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .conduitSoftEdgeFade(top = 10.dp, bottom = 28.dp),
-                    contentPadding = PaddingValues(
-                        start = ConduitSpacing.ScreenHorizontal,
-                        end = ConduitSpacing.ScreenHorizontal,
-                        top = 6.dp,
-                        bottom = bottomClearance,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    content = content,
-                )
+                CompositionLocalProvider(LocalSettingsLanding provides landing) {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .conduitSoftEdgeFade(top = 10.dp, bottom = 28.dp),
+                        contentPadding = PaddingValues(
+                            start = ConduitSpacing.ScreenHorizontal,
+                            end = ConduitSpacing.ScreenHorizontal,
+                            top = 6.dp,
+                            bottom = bottomClearance,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        content = content,
+                    )
+                }
             }
         }
     }

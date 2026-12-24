@@ -215,6 +215,10 @@ build and tooling, and [`relay/README.md`](../relay/README.md) for the push rela
   Java-only (`java.util.Locale`, no Compose types), while `InlineMarkdownParser` and `CodeHighlighter` import
   `androidx.compose.ui.*` types (`Color`, `AnnotatedString`, `SpanStyle`). Only the parser/splitter are free of Compose types;
   `MarkdownContent.kt` (in `ui/`) assembles the blocks and hands math/diagram segments to the bundled WebView renderers.
+- **Settings home and search**. `ui/SettingsHome.kt` draws the six groups and the results. `ui/SettingsSearch.kt` matches and ranks, over
+  home's rows, the generated `ui/SettingsSearchIndex.kt` (cards and rows, read from the pages by `tools/ci/settings_search_index.py`) and the
+  config pages' fields. `ui/theme/SettingsLanding.kt` takes an opened result to its setting: `SettingsSubpageScaffold` picks up the
+  pending request and scrolls until a row with that title is drawn (`Modifier.settingsSearchAnchor`).
 - **`ui/theme/`**. Visual tokens/appearance: `ConduitColors` (dark default, light values), `AppearanceSettings` (persisted
   theme/accent/moving-background, loaded in `ConduitApp.onCreate` immediately after `AppLanguageController.init`, which runs first;
   `ConduitTheme` also keeps its system increased-contrast state current),

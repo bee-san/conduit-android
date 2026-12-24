@@ -20,6 +20,7 @@ import app.conduit.android.data.tr
 import app.conduit.android.net.runCatchingDashboard
 import app.conduit.android.proto.BotProfile
 import app.conduit.android.ui.theme.*
+import app.conduit.android.ui.theme.SettingsRowTitle
 
 /** Settings > Voice > Digital assistant. */
 @Composable
@@ -144,7 +145,7 @@ private fun AssistantSection(title: String, content: @Composable ColumnScope.() 
 @Composable
 private fun <T> SegmentedSetting(title: String, options: List<T>, selected: T, labelOf: (T) -> String, onSelect: (T) -> Unit) =
     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title, style = MaterialTheme.typography.titleSmall, color = ConduitColors.TextPrimary)
+        SettingsRowTitle(title)
         SettingsSegmentedBar(options, selected, labelOf, onSelect)
     }
 

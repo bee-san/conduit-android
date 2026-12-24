@@ -98,10 +98,12 @@ import app.conduit.android.ui.theme.ConduitSectionHeader
 import app.conduit.android.ui.theme.ConduitSettingsCard
 import app.conduit.android.ui.theme.SettingsBadgeRow
 import app.conduit.android.ui.theme.SettingsNoticeBanner
+import app.conduit.android.ui.theme.SettingsRowTitle
 import app.conduit.android.ui.theme.SettingsSegmentedBar
 import app.conduit.android.ui.theme.SettingsStatusPill
 import app.conduit.android.ui.theme.SettingsSubpageScaffold
 import app.conduit.android.ui.theme.SettingsToggleRow
+import app.conduit.android.ui.theme.settingsSearchAnchor
 import app.conduit.android.voice.DictationCustomWords
 import app.conduit.android.voice.DictationEngine
 import app.conduit.android.voice.ReadAloudSpeed
@@ -313,11 +315,7 @@ fun VoiceSettingsScreen(onBack: () -> Unit, profile: String? = null) {
                         }
                         ConduitHairlineDivider(insetStart = 0.dp, insetEnd = 0.dp)
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                text = tr("Answer length"),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = ConduitColors.TextPrimary,
-                            )
+                            SettingsRowTitle(tr("Answer length"))
                             SettingsSegmentedBar(
                                 options = LiveAnswerLength.entries,
                                 selectedOption = answerLength,
@@ -376,11 +374,7 @@ fun VoiceSettingsScreen(onBack: () -> Unit, profile: String? = null) {
                                 .padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(
-                                text = tr("Speaks with"),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = ConduitColors.TextPrimary,
-                            )
+                            SettingsRowTitle(tr("Speaks with"))
                             SettingsSegmentedBar(
                                 options = VoiceSpeechOutput.entries,
                                 selectedOption = speechOutput,
@@ -471,11 +465,7 @@ fun VoiceSettingsScreen(onBack: () -> Unit, profile: String? = null) {
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = tr("Speed"),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = ConduitColors.TextPrimary,
-                            )
+                            SettingsRowTitle(tr("Speed"), Modifier.weight(1f))
                             Text(
                                 text = speed.label,
                                 style = MaterialTheme.typography.labelLarge.tabularNumbers(),
@@ -501,11 +491,7 @@ fun VoiceSettingsScreen(onBack: () -> Unit, profile: String? = null) {
                             .padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text(
-                            text = tr("Speaks with"),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = ConduitColors.TextPrimary,
-                        )
+                        SettingsRowTitle(tr("Speaks with"))
                         SettingsSegmentedBar(
                             options = VoiceSpeechOutput.entries,
                             selectedOption = speechOutput,
@@ -710,7 +696,7 @@ private fun VoiceIconLabel(
 ) {
     val badgeShape = RoundedCornerShape(9.dp)
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().settingsSearchAnchor(title, markOutset = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -866,11 +852,7 @@ private fun SpeakingVoicePicker(
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = tr("Hermes voice"),
-                style = MaterialTheme.typography.titleSmall,
-                color = ConduitColors.TextPrimary,
-            )
+            SettingsRowTitle(tr("Hermes voice"))
             Footnote(tr("The voice your Hermes server uses to speak replies and read them aloud. When replies are spoken on this phone instead, Android's own voice is used and this has no effect."))
             if (!hermesVoice) {
                 Footnote(tr("This applies when Hermes speaks replies. Choose Hermes above to change this voice."))
@@ -1084,11 +1066,7 @@ private fun SpeechToTextPicker(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = tr("Listens with"),
-                style = MaterialTheme.typography.titleSmall,
-                color = ConduitColors.TextPrimary,
-            )
+            SettingsRowTitle(tr("Listens with"))
             Footnote(tr("The speech to text your Hermes uses when Engine or Voice message is set to Hermes."))
             if (!enabled) {
                 Footnote(tr("Choose Hermes above to change this."))
@@ -1447,11 +1425,7 @@ internal fun TurnPauseSetting(selected: TurnPause, pushToTalk: Boolean, onSelect
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(
-            text = tr("Pause before sending"),
-            style = MaterialTheme.typography.titleSmall,
-            color = ConduitColors.TextPrimary,
-        )
+        SettingsRowTitle(tr("Pause before sending"))
         SettingsSegmentedBar(
             options = TurnPause.entries,
             selectedOption = selected,
@@ -1500,11 +1474,7 @@ private fun WordListEditor(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall,
-            color = ConduitColors.TextPrimary,
-        )
+        SettingsRowTitle(title)
         Footnote(purpose)
         items.forEach { item ->
             Row(

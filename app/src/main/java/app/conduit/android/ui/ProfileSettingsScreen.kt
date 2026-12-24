@@ -72,10 +72,12 @@ import app.conduit.android.ui.theme.ConduitDropdownMenu
 import app.conduit.android.ui.theme.ConduitHairlineDivider
 import app.conduit.android.ui.theme.ConduitSectionHeader
 import app.conduit.android.ui.theme.ConduitSettingsCard
+import app.conduit.android.ui.theme.SettingsLanding
 import app.conduit.android.ui.theme.SettingsNoticeBanner
 import app.conduit.android.ui.theme.SettingsSegmentedBar
 import app.conduit.android.ui.theme.SettingsSubpageScaffold
 import app.conduit.android.ui.theme.SettingsToggleRow
+import app.conduit.android.ui.theme.settingsSearchAnchor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -104,7 +106,15 @@ fun ProfileSettingsScreen(
     val scope = rememberCoroutineScope()
     val state = remember(page) { SettingsPageState(connection, scope) }
     var reloadTick by remember(page) { mutableIntStateOf(0) }
-    var modelTab by rememberSaveable(page) { mutableStateOf(ModelSettingsTab.MODEL) }
+    var modelTab by rememberSaveable(page) {
+        mutableStateOf(
+            when {
+                SettingsLanding.isHeadedFor(tr("Fallback models")) -> ModelSettingsTab.FALLBACKS
+                SettingsLanding.isHeadedFor(tr("Helper models")) -> ModelSettingsTab.HELPERS
+                else -> ModelSettingsTab.MODEL
+            },
+        )
+    }
 
     LaunchedEffect(page, reloadTick) { state.load(page) }
     LaunchedEffect(state.savedKey) {
@@ -500,7 +510,10 @@ private fun ProfileFieldRow(field: ProfileSettingField, state: SettingsPageState
 
 @Composable
 private fun FieldLabel(field: ProfileSettingField) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(
+        modifier = Modifier.fillMaxWidth().settingsSearchAnchor(tr(field.label), markOutset = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
         Text(
             text = tr(field.label),
             style = MaterialTheme.typography.titleSmall,

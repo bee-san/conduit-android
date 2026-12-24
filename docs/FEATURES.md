@@ -2,7 +2,7 @@
 
 This guide describes what Conduit for Android does today, screen by screen, for
 people who run or use a Hermes dashboard. Settings paths are written the way
-the app writes them (for example **Settings > App > Updates**). Where a
+the app writes them (for example **Settings > Updates**). Where a
 capability exists on iOS but is not built yet on Android, the text says so
 inline instead of leaving you to discover it. For the machinery under the
 screens, see [Architecture](ARCHITECTURE.md); for the dated gap list against
@@ -415,8 +415,8 @@ prompt. The result extras carry the full reply text, a shortened spoken
 form, and the outcome.
 
 **Ask Hermes about screen.** Pull down Quick Settings and tap **Ask about
-screen** (you can add it in one tap on Android 13+ from **Settings > On this
-device > Ask Hermes About Screen** or **Settings > Voice > Ask Hermes About
+screen** (you can add it in one tap on Android 13+ from **Settings > Ask
+Hermes About Screen** or **Settings > Voice > Ask Hermes About
 Screen**). After Android's one-shot screen-capture consent, Conduit captures a
 single frame via a short-lived `mediaProjection` foreground service, strips
 display row-stride padding, stages a lossless PNG, and tears down the
@@ -564,7 +564,7 @@ Conduit narrows the window by holding the port whenever it runs. Apps that
 keep sensitive data belong in Conduit's own viewer, which has no such
 exposure.
 
-**Settings > On this device > Mini apps** lists every saved app with
+**Settings > Mini apps** lists every saved app with
 **Open**, **Install app**, today's agent calls and **Remove app**
 (a second tap within 5 s confirms).
 
@@ -1762,7 +1762,7 @@ sent. Turning sharing off can delete this phone's data on the host first.
 
 ### Calendar and reminders (**Settings > Calendar & phone**)
 
-Shown in **Settings > On this device** once the host's `conduit_push` plugin
+Shown as **Settings > Calendar & phone** once the host's `conduit_push` plugin
 reports the `phone-sync` capability (or while sharing is already on). You
 choose calendar access (**Off**, **Read only**, **Add only**, or **Read and
 add**), future window (**Next 30 days**, **Next 60 days**, or **Next 6
@@ -1789,7 +1789,7 @@ confirmation card.
 
 ### Phone services (**Settings > Calendar & phone**)
 
-On the same `conduit-phone-v1` sealed channel, **Settings > On this device >
+On the same `conduit-phone-v1` sealed channel, **Settings >
 Calendar & phone** also lets you opt into four modular phone services (each
 behind its own switch and host capability, with prominent disclosure consent
 before turning sharing on or requesting Android Contacts permissions):
@@ -1876,7 +1876,7 @@ the host plugin explicitly does not support `shortcut-inbox`, or the phone is
 offline without an agreed inbox key, the event is rejected rather than queued.
 Removing a saved dashboard forgets its waiting events and keys.
 
-**Settings > Shortcuts inbox** (in **Settings > On this device**, shown once
+**Settings > Shortcuts inbox** (shown once
 the plugin reports `shortcut-inbox` or this phone has a key or waiting
 events) manages the **Require broadcast token** toggle (with copy and
 regenerate controls) and reads back only this phone's logged events sealed
@@ -1886,9 +1886,25 @@ for it alone. It shows waiting events, the latest 50 events per page with
 page never opens a chat and lists only the current dashboard and profile's
 inbox.
 
+## Settings home and search
+
+Settings home links to every settings page once, in the six groups the iPhone
+and desktop apps have: **Talk to Hermes**, **How Hermes works**, **What Hermes
+can see & do**, **People**, **This app**, and **Server & help**. App language is
+on the Appearance page, and biometrics and the dashboard sign-out are on the
+Connection page.
+
+**Search settings** at the top finds a page, a card, or a single setting by the
+words it shows, and a Hermes config field also by its description and choices.
+Every typed word must match; case and accents don't matter. Each result says
+where the setting is (for example "Voice › Classic"). Opening one scrolls its
+page to the setting, moves focus there so TalkBack reads it, and marks it for a
+moment. Back returns to the results. If the page isn't showing the setting (it
+belongs to another voice mode, say), it lands on the card around it instead.
+
 ## In-App Updates
 
-**Settings > App > Updates** checks [GitHub Releases](https://github.com/Hermes-Conduit-Android/conduit-android/releases)
+**Settings > Updates** checks [GitHub Releases](https://github.com/Hermes-Conduit-Android/conduit-android/releases)
 for `Hermes-Conduit-Android/conduit-android` and can download and install the signed APK
 for you (Android asks once for install permission; the system installer
 still confirms). Two channels: **Stable** follows the latest non-draft,
@@ -1916,7 +1932,7 @@ prerelease.
 
 ## Diagnostics
 
-**Settings > About > Diagnostics** (also reachable while signed out under
+**Settings > Diagnostics** (also reachable while signed out under
 **Need help connecting?** on the sign-in screen) shows a 500-entry redacted
 event log for troubleshooting without ADB, with **Copy**, **Save to file**,
 **Share**, and **Clear**.

@@ -302,7 +302,7 @@ fun UpdateInstallPermissionDialog(
     )
 }
 
-/** Settings > App > Updates subpage. */
+/** Settings > Updates subpage. */
 @Composable
 fun UpdatesSettingsScreen(
     controller: AppUpdateController,

@@ -77,6 +77,7 @@ import app.conduit.android.ui.theme.SettingsStatusPill
 import app.conduit.android.ui.theme.SettingsSubpageScaffold
 import app.conduit.android.ui.theme.SettingsToggleRow
 import app.conduit.android.ui.theme.conduitPressable
+import app.conduit.android.ui.theme.settingsSearchAnchor
 
 /*
  * Settings pages that need no Hermes call: Help & privacy, Connection, and Saved Dashboards.
@@ -563,7 +564,7 @@ fun ConnectionSettingsScreen(
                     icon = Icons.AutoMirrored.Rounded.Logout,
                     style = AccentButtonStyle.DESTRUCTIVE,
                     onClick = onSignOut,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().settingsSearchAnchor(tr("Sign Out of This Dashboard"), markOutset = 4.dp),
                 )
                 Footnote(
                     if (server.isNotBlank()) {

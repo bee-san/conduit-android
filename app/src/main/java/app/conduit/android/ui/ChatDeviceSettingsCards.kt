@@ -49,6 +49,7 @@ import app.conduit.android.data.ChatStepSummary
 import app.conduit.android.data.ChatTextSize
 import app.conduit.android.ui.theme.ConduitColors
 import app.conduit.android.ui.theme.ConduitDropdownMenu
+import app.conduit.android.ui.theme.settingsSearchAnchor
 
 /**
  * Settings › Chat's device-only cards, in the iOS app's grouping: Text,
@@ -176,7 +177,7 @@ private fun DeviceSettingsCard(
     Column {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 16.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).settingsSearchAnchor(tr(title), markOutset = 6.dp),
         ) {
             Box(Modifier.size(6.dp).background(ConduitColors.Aura, CircleShape))
             Spacer(Modifier.width(7.dp))
@@ -216,7 +217,10 @@ private fun SwitchRow(
     checked: Boolean,
     onChange: (Boolean) -> Unit,
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.settingsSearchAnchor(tr(label), markOutset = 6.dp),
+    ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = tr(label),
@@ -245,7 +249,7 @@ private fun ChoiceRow(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val shown = options.firstOrNull { it.first == selected }?.second ?: selected
-    Column {
+    Column(Modifier.settingsSearchAnchor(tr(label), markOutset = 6.dp)) {
         Text(
             text = tr(label),
             color = ConduitColors.TextPrimary,
