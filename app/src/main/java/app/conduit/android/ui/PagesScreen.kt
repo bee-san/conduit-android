@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -161,7 +162,12 @@ internal fun ConduitPageBlock(id: String, version: Int?, modifier: Modifier = Mo
                     viewed = it
                     if (it.version == version) page = it
                 },
-                onClose = { viewed = null },
+                onClose = {
+                    viewed = null
+                    // The version this reply names was read apart from what the viewer may have changed.
+                    if (version != null && open.storage !== shown.storage) { page = null; attempt++ }
+                },
+                stale = true,
                 stores = LocalPageStores.current,
             )
         }
@@ -191,17 +197,20 @@ internal fun PageViewer(
     page: OpenPage,
     onPage: (OpenPage) -> Unit,
     onClose: () -> Unit,
+    /** [page] was read a while ago, so it is read again behind it. */
+    stale: Boolean = false,
     stores: (suspend () -> List<PageStore>)? = null,
 ) {
     val context = LocalContext.current
-    var read by remember { mutableStateOf<PageRead?>(null) }
+    var read by remember { mutableStateOf(if (stale) PageRead(page.version) else null) }
     var failure by remember { mutableStateOf<Throwable?>(null) }
     var shareFailed by remember { mutableStateOf(false) }
-    var listing by rememberSaveable { mutableStateOf(false) }
+    var listing by remember { mutableStateOf(false) }
 
     LaunchedEffect(read) {
         val wanted = read ?: return@LaunchedEffect
         failure = null
+        shareFailed = false
         try {
             onPage(api.open(id, wanted.version, editIfCurrent = wanted.picked))
             read = null
@@ -355,6 +364,7 @@ fun PagesScreen(connection: ConduitConnection, profile: String, onBack: () -> Un
 @Composable
 internal fun PagesScreen(stores: suspend () -> List<PageStore>, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
     var pages by remember(stores) { mutableStateOf<List<ListedPage>?>(null) }
     var listFailure by remember(stores) { mutableStateOf<Throwable?>(null) }
     var failure by remember(stores) { mutableStateOf<String?>(null) }
@@ -376,6 +386,7 @@ internal fun PagesScreen(stores: suspend () -> List<PageStore>, onBack: () -> Un
             throw e
         } catch (t: Throwable) {
             listFailure = t
+            listState.scrollToItem(0)
         }
     }
 
@@ -391,6 +402,7 @@ internal fun PagesScreen(stores: suspend () -> List<PageStore>, onBack: () -> Un
                 throw e
             } catch (t: Throwable) {
                 failure = pageFailure(t)
+                listState.scrollToItem(0) // The banner is above the rows.
             } finally {
                 busyKey = null
             }
@@ -404,6 +416,7 @@ internal fun PagesScreen(stores: suspend () -> List<PageStore>, onBack: () -> Un
         actions = {
             PageIconButton(Icons.Rounded.Refresh, tr("Refresh")) { attempt++ }
         },
+        listState = listState,
     ) {
         val listed = pages
         val found = listed.orEmpty().filter { it.matches(query) }

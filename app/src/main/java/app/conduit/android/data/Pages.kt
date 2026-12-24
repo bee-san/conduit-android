@@ -151,7 +151,7 @@ class PagesApi(
         }.sortedByDescending { it.number }
 
     suspend fun delete(id: String) {
-        http.json("DELETE", path(id), profileQuery())
+        http.json("DELETE", path(id), profileQuery(), callTimeoutMs = STORE_TIMEOUT_MS)
     }
 
     suspend fun data(id: String): JsonObject =
@@ -183,7 +183,7 @@ class PagesApi(
     companion object {
         const val PATH = "/api/plugins/conduit_push/pages"
 
-        /** How long one read or save may take: saved data's calls wait in line, so a stalled one would hold up the rest. */
+        /** How long one read, save or delete may take: saved data's calls wait in line, so a stalled one would hold up the rest. */
         const val STORE_TIMEOUT_MS = 30_000L
 
         // The host's own rules (`page_store.py` PAGE_ID, DATA_KEY).

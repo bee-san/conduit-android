@@ -1052,8 +1052,8 @@ screen. There, **Version** goes back to an older version, and **More** has
 reload that fails keeps the copy on screen and says why. The Live Pages
 button on the Artifacts screen lists every page of the profile and of your
 other bots, each under its bot's name, the one updated last first. Search it by
-title, description or bot, tap a page to open its newest version, or delete it
-from the host. Reading a reply aloud skips the line that draws a page.
+title, description or bot, tap a page to open its newest version, pick an
+older one from its **Version** menu, or delete it from the host. Reading a reply aloud skips the line that draws a page.
 
 What you enter is saved on the host through `window.hermes.storage`, so it is
 there next time and on your other Conduits, and Hermes can read it. A page
