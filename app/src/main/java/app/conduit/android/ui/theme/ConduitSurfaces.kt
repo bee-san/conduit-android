@@ -777,7 +777,7 @@ fun SettingsBadgeRow(
                 text = title,
                 style = MaterialTheme.typography.bodyLarge,
                 color = ConduitColors.TextPrimary,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             if (!subtitle.isNullOrBlank()) {
@@ -785,7 +785,7 @@ fun SettingsBadgeRow(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = ConduitColors.TextSecondary,
-                    maxLines = 2,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

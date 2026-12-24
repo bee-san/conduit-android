@@ -15,18 +15,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollToNode
@@ -133,7 +135,9 @@ class SettingsHomeUiTest {
         field.performTextInput("haptic")
         compose.onNodeWithText("Chat › Feedback").performClick()
         compose.waitForIdle()
-        compose.onAllNodesWithText("Haptic feedback").onFirst().assertIsDisplayed().assertIsFocused()
+        val row = compose.onAllNodesWithText("Haptic feedback").onFirst().assertIsDisplayed().assertIsFocused()
+        // Not against the edge: what belongs to it shows with it.
+        assertTrue(row.fetchSemanticsNode().boundsInRoot.bottom <= compose.onRoot().fetchSemanticsNode().boundsInRoot.bottom - 50)
     }
 
     @Test fun `a config field is landed on`() {
@@ -181,11 +185,39 @@ class SettingsHomeUiTest {
         compose.onNode(hasText("Late")).assertIsDisplayed().assertIsFocused()
     }
 
+    @Test fun `what a page loads above the setting doesn't push it off the screen`() {
+        var loading by mutableStateOf(true)
+        var arrived by mutableStateOf(false)
+        SettingsLanding.request(listOf("Mine"))
+        compose.setContent {
+            ConduitTheme {
+                SettingsSubpageScaffold(title = "Page", onBack = {}, loading = loading) {
+                    if (arrived) { card("First", "a"); card("Second", "b") }
+                    card("Kept here", "Mine")
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onAllNodes(isFocused()).assertCountEquals(0)
+        compose.runOnUiThread { loading = false; arrived = true }
+        compose.waitForIdle()
+        compose.onNode(hasText("Mine")).assertIsDisplayed().assertIsFocused()
+
+        // Reloading leaves the page where it is.
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("First"))
+        compose.runOnUiThread { loading = true }
+        compose.waitForIdle()
+        compose.runOnUiThread { loading = false }
+        compose.waitForIdle()
+        compose.onNodeWithText("First").assertIsDisplayed()
+    }
+
     @Test fun `a page opened from its own row stays as it opens`() {
         showSettings()
         compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Theme and interface preferences"))
         compose.onNodeWithText("Theme and interface preferences").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Accent color").assertIsDisplayed().assertIsNotFocused()
+        compose.onNodeWithText("Accent color").assertIsDisplayed()
+        compose.onAllNodes(isFocused()).assertCountEquals(0)
     }
 }

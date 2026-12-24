@@ -17,10 +17,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -28,6 +30,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.focused
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
@@ -42,40 +45,51 @@ import kotlinx.coroutines.flow.first
 class SettingsLanding(val titles: List<String>) {
     internal val drawn = mutableSetOf<String>()
     private var claimed = false
+    private var looked = false
 
     /** The title landed on, once the page has drawn one of [titles]. */
     var target by mutableStateOf<String?>(null)
         private set
 
     /** True for the one view that takes the landing: a title drawn twice is marked once. */
-    internal fun claim(title: String): Boolean = (title == target && !claimed).also { if (it) claimed = true }
+    internal fun claim(): Boolean = !claimed.also { claimed = true }
 
     /**
-     * Looks for the setting on the page behind [list]. A page that asks Hermes first draws its
+     * Looks for the setting on the page behind [list]. A page that asks Hermes first may draw its
      * rows a moment later, so a fallback is taken only once the setting had time to arrive.
      */
     internal suspend fun land(list: LazyListState) {
+        // Once: reloading the page doesn't land again.
+        if (looked) return
+        looked = true
         snapshotFlow { list.layoutInfo.totalItemsCount }.first { it > 0 }
+        list.scrollToItem(0)
         repeat(LOOKS) { look ->
-            val reachable = if (look < LOOKS_FOR_SETTING) titles.take(1) else titles
-            target = reachable.firstOrNull { list.show(it) }
+            // A row that just left the page stays in [drawn] until the next frame.
+            withFrameNanos {}
+            // The person has scrolled meanwhile: leave the page where they want it.
+            if (list.canScrollBackward) return
+            target = list.show(if (look < LOOKS_FOR_SETTING) titles.take(1) else titles)
             if (target != null) return
             delay(LOOK_INTERVAL_MS)
         }
     }
 
-    /** Scrolls to the item that draws [title]. A lazy list draws only what is on screen, so it goes screen by screen, all within one frame. */
-    private suspend fun LazyListState.show(title: String): Boolean {
-        val startIndex = firstVisibleItemIndex
-        val startOffset = firstVisibleItemScrollOffset
+    /**
+     * Scrolls from the top to the first of [wanted] that the page draws, and returns it. A lazy list
+     * draws only what is on screen, so it goes screen by screen, all within one frame.
+     */
+    private suspend fun LazyListState.show(wanted: List<String>): String? {
+        val foundAt = mutableMapOf<String, Int>()
         var index = 0
-        while (index < layoutInfo.totalItemsCount) {
+        while (index < layoutInfo.totalItemsCount && wanted.first() !in foundAt) {
             scrollToItem(index)
-            if (title in drawn) return true
+            wanted.filter { it in drawn }.forEach { foundAt.putIfAbsent(it, index) }
             index = (layoutInfo.visibleItemsInfo.lastOrNull() ?: break).index + 1
         }
-        scrollToItem(startIndex, startOffset)
-        return false
+        val title = wanted.firstOrNull { it in foundAt }
+        scrollToItem(foundAt[title] ?: 0)
+        return title
     }
 
     companion object {
@@ -116,6 +130,7 @@ internal fun Modifier.settingsSearchAnchor(title: String, markOutset: Dp = 0.dp)
     val focus = remember { FocusRequester() }
     var size by remember { mutableStateOf(IntSize.Zero) }
     var marked by remember { mutableStateOf(false) }
+    var hasFocus by remember { mutableStateOf(false) }
     // What the row belongs to stays in view with it: its card under a heading, its control under a label.
     val margin = with(LocalDensity.current) { 160.dp.toPx() }
     val accent = ConduitColors.Accent
@@ -129,19 +144,26 @@ internal fun Modifier.settingsSearchAnchor(title: String, markOutset: Dp = 0.dp)
         landing.drawn += title
         onDispose { landing.drawn -= title }
     }
-    LaunchedEffect(landing.target) {
-        if (!landing.claim(title)) return@LaunchedEffect
+    // Read here, not in the effect: one that starts just before the target is set would take the landing and then be cancelled.
+    val isTarget = landing.target == title
+    LaunchedEffect(isTarget) {
+        if (!isTarget || !landing.claim()) return@LaunchedEffect
         marked = true
-        focus.requestFocus()
+        // Before the focus, which would scroll the row just to the edge of the screen.
         intoView.bringIntoView(Rect(0f, -margin, size.width.toFloat(), size.height + margin))
+        focus.requestFocus()
         delay(MARK_DURATION_MS)
         marked = false
     }
 
-    return this
+    // Before the row's own `clickable`, whose semantics would say it isn't focused, and TalkBack would stay where it was.
+    return Modifier
+        .semantics { if (hasFocus) focused = true }
+        .then(this)
         .onSizeChanged { size = it }
         .bringIntoViewRequester(intoView)
         .focusRequester(focus)
+        .onFocusChanged { hasFocus = it.isFocused }
         .focusable()
         .semantics(mergeDescendants = true) {}
         .drawWithContent {

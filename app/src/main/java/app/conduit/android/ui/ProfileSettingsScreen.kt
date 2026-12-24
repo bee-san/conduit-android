@@ -136,6 +136,7 @@ fun ProfileSettingsScreen(
         subtitle = page.subtitle.takeIf { it.isNotEmpty() }?.let { tr(it) },
         onBack = onBack,
         modifier = modifier,
+        loading = state.loading,
         actions = {
             ConduitControlCapsule {
                 ConduitCapsuleIconButton(

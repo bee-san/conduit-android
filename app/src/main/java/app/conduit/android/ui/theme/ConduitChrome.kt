@@ -425,7 +425,8 @@ fun conduitMenuItemColors(
 /**
  * Shared scaffold for Settings sub-screens: [ConduitBackdrop] + [ConduitTopBar] +
  * [ReadableContentWidth] scrollable [LazyColumn] with [conduitSoftEdgeFade]. Opened from a
- * Settings search result, it lands on that setting ([SettingsLanding]).
+ * Settings search result, it lands on that setting ([SettingsLanding]) once the page isn't [loading]
+ * any more: what arrives above the setting would push it off the screen.
  */
 @Composable
 fun SettingsSubpageScaffold(
@@ -437,13 +438,14 @@ fun SettingsSubpageScaffold(
     glowTint: Color? = null,
     actions: (@Composable RowScope.() -> Unit)? = null,
     listState: LazyListState = rememberLazyListState(),
+    loading: Boolean = false,
     content: LazyListScope.() -> Unit,
 ) {
     val bottomChrome = LocalShellBottomChrome.current
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val bottomClearance = maxOf(SettingsBottomClearance, bottomChrome + 24.dp, navBarBottom + 32.dp)
     val landing = remember { SettingsLanding.take() }
-    LaunchedEffect(landing) { landing?.land(listState) }
+    LaunchedEffect(landing, loading) { if (!loading) landing?.land(listState) }
 
     ConduitBackdrop(
         modifier = modifier,
