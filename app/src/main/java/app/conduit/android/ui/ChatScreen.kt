@@ -1725,6 +1725,15 @@ fun ChatScreen(
                             )
                         }
 
+                        // Out of the way while suggestions need the room above the composer.
+                        if (slashSuggestions.isEmpty() && mentionSuggestions.isEmpty()) {
+                            SessionControlDock(
+                                controls = viewModel.sessionControls,
+                                connected = connectionStatus.connected,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                            )
+                        }
+
                         state.approval?.let { approval ->
                             ApprovalCard(
                                 approval = approval,

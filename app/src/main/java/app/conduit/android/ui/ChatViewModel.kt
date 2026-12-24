@@ -254,6 +254,11 @@ class ChatViewModel(
     /** How full the chat's window is, and when its prompt cache goes cold. */
     val contextMeter: StateFlow<ContextMeter> = _contextMeter.asStateFlow()
 
+    /** The chat's goal, loop and heartbeat, for the dock above the composer. */
+    val sessionControls = SessionControls(connection, viewModelScope, ::currentSessionTarget) { prompt ->
+        sendSlashPrompt(prompt, if (_source.value.busy) HeldSendMode.Queue else HeldSendMode.Send)
+    }
+
     // Show reply speed (iOS `ReplySpeeds`): declared before `init`, which starts its reader.
     private val _replySpeeds = MutableStateFlow<ReplySpeeds?>(null)
 
@@ -2351,6 +2356,7 @@ class ChatViewModel(
                         is SlashExecResult.Prefill -> if (!result.message.isNullOrBlank()) setComposer(result.message)
                         else -> Unit
                     }
+                    if (slash.name in Parse.sessionControlCommands) sessionControls.refresh()
                     return@launch
                 }
                 val clean = result.target.trim().trimStart('/').trim().ifEmpty { return@launch }
@@ -2366,10 +2372,10 @@ class ChatViewModel(
         applyImmediate { ChatReducer.systemNote(it, text, "slash-" + UUID.randomUUID()).copy(error = null) }
 
     /** Submits a `slash.exec` prompt directly without re-parsing as slash or touching the composer. */
-    private suspend fun sendSlashPrompt(message: String) {
+    private suspend fun sendSlashPrompt(message: String, mode: HeldSendMode = HeldSendMode.Send) {
         val outbound = BotMentions.middlewareAnnotation(message, mentionRoster, cacheProfile) ?: message
         if (mustHold) {
-            hold(outbound, HeldSendMode.Send, clearComposer = false)
+            hold(outbound, mode, clearComposer = false)
             return
         }
         val target = currentSessionTarget() ?: return
@@ -2378,13 +2384,13 @@ class ChatViewModel(
         val localId = _source.value.messages.last().id
         val submissionId = UUID.randomUUID().toString()
         try {
-            deliver(target, HeldSendMode.Send, outbound, submissionId = submissionId)
+            deliver(target, mode, outbound, submissionId = submissionId)
         } catch (t: CancellationException) {
             throw t
         } catch (t: RpcSocketClosedException) {
             hold(
                 outbound,
-                HeldSendMode.Send,
+                mode,
                 possiblySent = !certainlyNotSent(t),
                 existingId = localId,
                 clearComposer = false,
@@ -2392,7 +2398,7 @@ class ChatViewModel(
             )
         } catch (t: Throwable) {
             applyImmediate { s ->
-                s.copy(messages = s.messages.filterNot { it.id == localId }, error = failureMessage(HeldSendMode.Send, t), busy = wasBusy)
+                s.copy(messages = s.messages.filterNot { it.id == localId }, error = failureMessage(mode, t), busy = wasBusy)
             }
         }
     }
@@ -2865,8 +2871,9 @@ class ChatViewModel(
         loadContextBreakdown()
     }
 
-    /** A resume or `session.info` snapshot seeds the ring, cache pill, and session model. */
+    /** A resume or `session.info` snapshot seeds the ring, cache pill, and session model, and has the dock read again. */
     private fun seedContext(resumed: Resumed) {
+        viewModelScope.launch { sessionControls.refresh() }
         val context = resumed.context
         _contextMeter.update {
             it.copy(
@@ -3378,6 +3385,7 @@ class ChatViewModel(
         if (event is StreamEvent.Notice) return applyNotice(event)
         if (event is StreamEvent.NoticeClear) return applyNoticeClear(event)
         if (!forThisChat) return
+        if (event is StreamEvent.SessionControl) return sessionControls.apply(event.snapshot)
         if (event is StreamEvent.TitleChanged) {
             event.title.trim().takeIf { it.isNotEmpty() }?.let { _title.value = it }
         }

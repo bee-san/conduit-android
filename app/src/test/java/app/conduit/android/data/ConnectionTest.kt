@@ -11,6 +11,7 @@ import app.conduit.android.proto.ApprovalRespondOutcome
 import app.conduit.android.proto.BotMode
 import app.conduit.android.proto.ClarifyOutcome
 import app.conduit.android.proto.ConnectionAnswer
+import app.conduit.android.proto.SessionControlAction
 import app.conduit.android.proto.Parse
 import app.conduit.android.proto.ReactionTarget
 import app.conduit.android.proto.RedirectOutcome
@@ -3537,6 +3538,29 @@ class ConnectionTest {
                 """connectors.operation.wake {"op_id":"op1",$chat""",
             ),
             sent.map { "${it["method"]!!.jsonPrimitive.content} ${it["params"]}" },
+        )
+    }
+
+    @Test
+    fun `the dock's read and actions name the live chat`() = runBlocking {
+        val listener = FakeServer(respond = autoRespond("""{"session_id":"live-9","resumed":"stored-9","messages":[],"control":{"goal":{"title":"Ship it"}}}"""))
+        enqueueWs(listener)
+        val conn = connection()
+        conn.signIn(tokenCreds())
+        conn.resume("stored-9", "work")
+
+        assertEquals("Ship it", conn.sessionControl("stored-9")?.goal?.title)
+        conn.runSessionControl("stored-9", SessionControlAction.LoopStop)
+        conn.runSessionControl("stored-9", SessionControlAction.SubgoalRemove, 2)
+
+        assertEquals(
+            listOf(
+                """session.control.read {"session_id":"live-9","profile":"work"}""",
+                """session.control {"session_id":"live-9","action":"loop.stop","profile":"work"}""",
+                """session.control {"session_id":"live-9","action":"subgoal.remove","args":{"index":2},"profile":"work"}""",
+            ),
+            listener.jsonFrames.filter { it["method"]?.jsonPrimitive?.contentOrNull.orEmpty().startsWith("session.control") }
+                .map { "${it["method"]!!.jsonPrimitive.content} ${it["params"]}" },
         )
     }
 

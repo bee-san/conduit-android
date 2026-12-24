@@ -44,6 +44,9 @@ import app.conduit.android.proto.ReactionTarget
 import app.conduit.android.proto.RedirectOutcome
 import app.conduit.android.proto.ReviewRounds
 import app.conduit.android.proto.SessionCompress
+import app.conduit.android.proto.SessionControlAction
+import app.conduit.android.proto.SessionControlAnswer
+import app.conduit.android.proto.SessionControlSnapshot
 import app.conduit.android.proto.SessionSummary
 import app.conduit.android.proto.SessionUsageParse
 import app.conduit.android.proto.SessionUsageReadout
@@ -1921,6 +1924,24 @@ class Connection(
         }
         return Parse.slashExecResult(result)
     }
+
+    /** `session.control.read {session_id (LIVE)}`: the chat's goal, loop and heartbeat. */
+    suspend fun sessionControl(id: String): SessionControlSnapshot? = SessionControlSnapshot.from(
+        socket.call(METHOD_SESSION_CONTROL_READ, buildJsonObject { put("session_id", liveIdFor(id)) }),
+    )
+
+    /** `session.control {session_id (LIVE), action[, args: {index}]}`; [index] is a criterion's place, from 1. */
+    suspend fun runSessionControl(id: String, action: SessionControlAction, index: Int? = null): SessionControlAnswer =
+        SessionControlAnswer.from(
+            socket.call(
+                METHOD_SESSION_CONTROL,
+                buildJsonObject {
+                    put("session_id", liveIdFor(id))
+                    put("action", action.wire)
+                    if (index != null) putJsonObject("args") { put("index", index) }
+                },
+            ),
+        )
 
     /**
      * `session.interrupt {session_id (LIVE)[, execution_generation]}`: like
@@ -4023,6 +4044,8 @@ class Connection(
         private const val METHOD_COMMANDS_CATALOG = "commands.catalog"
         private const val METHOD_SLASH_EXEC = "slash.exec"
         private const val METHOD_COMMAND_DISPATCH = "command.dispatch"
+        private const val METHOD_SESSION_CONTROL_READ = "session.control.read"
+        private const val METHOD_SESSION_CONTROL = "session.control"
         private const val METHOD_APPROVAL_RESPOND = "approval.respond"
         private const val METHOD_CONFIG_SET = "config.set"
         private const val METHOD_SESSION_TITLE = "session.title"

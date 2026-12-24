@@ -130,6 +130,12 @@ sealed interface StreamEvent {
         val fromUsage: Boolean = false,
     ) : StreamEvent
 
+    /** The chat's goal, loop and heartbeat changed (`session.control.update` carries all three). */
+    data class SessionControl(
+        override val sessionId: String,
+        val snapshot: SessionControlSnapshot,
+    ) : StreamEvent
+
     data class Interrupted(override val sessionId: String) : StreamEvent
 
     data class Error(override val sessionId: String, val message: String) : StreamEvent
