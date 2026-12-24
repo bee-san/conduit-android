@@ -192,6 +192,7 @@
     <string name="l_0d9d0df1102b" formatted="false">"Needs you"</string>
     <string name="l_0db3b071497f" formatted="false">"Cardio fitness (VO2 max)"</string>
     <string name="l_0db80c25cc40" formatted="false">"Conduit reached the server, but its TLS certificate isn’t issued for this address. Connect with a name or IP address the certificate lists, or add this address to the certificate."</string>
+    <string name="l_0dc3807292e2" formatted="false">"All Live Pages"</string>
     <string name="l_0dd1383a0b6d" formatted="false">"This removes %s from Hermes. Its folders, files and conversations are kept."</string>
     <string name="l_0ddc476fd94b" formatted="false">"Couldn't read Hermes' call settings."</string>
     <string name="l_0df174301e42" formatted="false">"Long-term context and delegate-agent defaults."</string>
@@ -294,6 +295,7 @@
     <string name="l_15bd4acbf0ba" formatted="false">"Call about approvals and questions"</string>
     <string name="l_15d88eb6fc32" formatted="false">"No schedule"</string>
     <string name="l_15dbfd8ee387" formatted="false">"Clear Firebase settings"</string>
+    <string name="l_15fd59dce227" formatted="false">"This page is too large to show here."</string>
     <string name="l_1612e7f23da4" formatted="false">"This dashboard's saved sign-in and cookies will be deleted from this device, and location, health and phone sharing with it stops. Its notifications stop coming to this device. Other dashboards are not affected."</string>
     <string name="l_161a1122ea72" formatted="false">"Remove header %s"</string>
     <string name="l_16213f85d7a6" formatted="false">"App updates"</string>
@@ -648,6 +650,10 @@
     <string name="l_2fcb98599c3d" formatted="false">"Use Tailscale when you want to reach Hermes securely while away from home."</string>
     <string name="l_2fccb4697e15" formatted="false">"Docker image"</string>
     <string name="l_2fe298772d26" formatted="false">"No matching tools"</string>
+    <string name="l_301386bd1708_few" formatted="false">"%s versions"</string>
+    <string name="l_301386bd1708_many" formatted="false">"%s versions"</string>
+    <string name="l_301386bd1708_one" formatted="false">"%s version"</string>
+    <string name="l_301386bd1708_other" formatted="false">"%s versions"</string>
     <string name="l_302190228652" formatted="false">"Smaller"</string>
     <string name="l_3023052e77fe" formatted="false">"Bot directory"</string>
     <string name="l_304a27041d47" formatted="false">"Quiet times"</string>
@@ -1159,6 +1165,7 @@
     <string name="l_54ac8eb3adf4" formatted="false">"Reset Tabs"</string>
     <string name="l_54b50c708cc3" formatted="false">"Conduit asks once for each provider. You can take it back in Settings &gt; Voice."</string>
     <string name="l_54d8631f5b94" formatted="false">"Android call delivery"</string>
+    <string name="l_54eebea3536f" formatted="false">"Search Live Pages"</string>
     <string name="l_5500eef9fdb1" formatted="false">"Next step"</string>
     <string name="l_550d1b5257dc" formatted="false">"Self-improvement updates"</string>
     <string name="l_555a931574f3_few" formatted="false">"Every %s days"</string>
@@ -2275,6 +2282,7 @@
     <string name="l_ab22b8aef18e" formatted="false">"Check first"</string>
     <string name="l_ab23fbe6eeaf" formatted="false">"Mark All as Read"</string>
     <string name="l_ab2e26dd8b88" formatted="false">"Plugins"</string>
+    <string name="l_ab2f3d277345" formatted="false">"Couldn't reload this page. Showing the previous copy."</string>
     <string name="l_ab3609cb5cd8" formatted="false">"The push relay's answer wasn't one Conduit understands."</string>
     <string name="l_ab45ae5b415e" formatted="false">"Enter code"</string>
     <string name="l_ab5641bb2a70" formatted="false">"%s has finished responding."</string>
@@ -3117,6 +3125,7 @@
     <string name="l_ead19fb822ee" formatted="false">"Ultrafast"</string>
     <string name="l_eafb556167bc" formatted="false">"Reading aloud"</string>
     <string name="l_eb0c254ec917" formatted="false">"This host has no sudo. Run the install command on the host yourself."</string>
+    <string name="l_eb20ab3bfc04" formatted="false">"Update the Conduit plugin"</string>
     <string name="l_eb28210f7a63" formatted="false">"Plain ws:// works for home network and Tailscale addresses. A server on the internet needs wss://."</string>
     <string name="l_eb56239e9449" formatted="false">"Unpin message"</string>
     <string name="l_eb5c5fd780b9" formatted="false">"Your speech server answered without asking Hermes. Check that its model address and key match Settings &gt; Voice &gt; Local Live, then restart it."</string>

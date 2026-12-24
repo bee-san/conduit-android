@@ -139,6 +139,7 @@
     <string name="l_0d5970601d13" formatted="false">"%s installieren"</string>
     <string name="l_0d9d0df1102b" formatted="false">"Braucht dich"</string>
     <string name="l_0db80c25cc40" formatted="false">"Conduit hat den Server erreicht, aber sein TLS-Zertifikat ist nicht für diese Adresse ausgestellt. Verbinde dich mit einem Namen oder einer IP-Adresse aus dem Zertifikat oder nimm diese Adresse ins Zertifikat auf."</string>
+    <string name="l_0dc3807292e2" formatted="false">"Alle Live-Seiten"</string>
     <string name="l_0dd1383a0b6d" formatted="false">"Dadurch wird %s aus Hermes entfernt. Ordner, Dateien und Unterhaltungen bleiben erhalten."</string>
     <string name="l_0ddc476fd94b" formatted="false">"Die Anrufeinstellungen von Hermes konnten nicht gelesen werden."</string>
     <string name="l_0df174301e42" formatted="false">"Langzeitkontext und Standards für delegierte Agenten."</string>
@@ -218,6 +219,7 @@
     <string name="l_1575e5db3a50" formatted="false">"Abgelaufen, bevor der Raum startete"</string>
     <string name="l_15bd4acbf0ba" formatted="false">"Bei Freigaben und Fragen anrufen"</string>
     <string name="l_15d88eb6fc32" formatted="false">"Kein Zeitplan"</string>
+    <string name="l_15fd59dce227" formatted="false">"Diese Seite ist zu groß, um sie hier anzuzeigen."</string>
     <string name="l_1612e7f23da4" formatted="false">"Die gespeicherte Anmeldung und die Cookies dieses Dashboards werden von diesem Gerät gelöscht, und das Teilen von Standort, Gesundheitsdaten und Telefon mit ihm endet. Seine Mitteilungen kommen nicht mehr auf dieses Gerät. Andere Dashboards sind nicht betroffen."</string>
     <string name="l_161a1122ea72" formatted="false">"Header %s entfernen"</string>
     <string name="l_1627510b242f" formatted="false">"Abzweigen"</string>
@@ -480,6 +482,8 @@
     <string name="l_2fcb98599c3d" formatted="false">"Verwende Tailscale, wenn du Hermes von unterwegs sicher erreichen möchtest."</string>
     <string name="l_2fccb4697e15" formatted="false">"Docker-Image"</string>
     <string name="l_2fe298772d26" formatted="false">"Keine passenden Tools"</string>
+    <string name="l_301386bd1708_one" formatted="false">"%s Version"</string>
+    <string name="l_301386bd1708_other" formatted="false">"%s Versionen"</string>
     <string name="l_302190228652" formatted="false">"Kleiner"</string>
     <string name="l_3023052e77fe" formatted="false">"Bot-Verzeichnis"</string>
     <string name="l_304a27041d47" formatted="false">"Ruhezeiten"</string>
@@ -859,6 +863,7 @@
     <string name="l_54a2cf5e634d" formatted="false">"Browser"</string>
     <string name="l_54ac8eb3adf4" formatted="false">"Tabs zurücksetzen"</string>
     <string name="l_54b50c708cc3" formatted="false">"Conduit fragt einmal pro Anbieter. Du kannst es unter „Einstellungen“ &gt; „Sprachmodus“ zurücknehmen."</string>
+    <string name="l_54eebea3536f" formatted="false">"Live-Seiten durchsuchen"</string>
     <string name="l_5500eef9fdb1" formatted="false">"Nächster Schritt"</string>
     <string name="l_550d1b5257dc" formatted="false">"Updates zur Selbstverbesserung"</string>
     <string name="l_555a931574f3_one" formatted="false">"Alle %s Tag"</string>
@@ -1684,6 +1689,7 @@
     <string name="l_ab22b8aef18e" formatted="false">"Erst prüfen"</string>
     <string name="l_ab23fbe6eeaf" formatted="false">"Alle als gelesen markieren"</string>
     <string name="l_ab2e26dd8b88" formatted="false">"Plugins"</string>
+    <string name="l_ab2f3d277345" formatted="false">"Diese Seite konnte nicht neu geladen werden. Die vorherige Kopie wird angezeigt."</string>
     <string name="l_ab45ae5b415e" formatted="false">"Code eingeben"</string>
     <string name="l_ab5641bb2a70" formatted="false">"%s hat geantwortet."</string>
     <string name="l_ab76fcb41a8e" formatted="false">"Slug: %s"</string>
@@ -2315,6 +2321,7 @@
     <string name="l_ead19fb822ee" formatted="false">"Ultraschnell"</string>
     <string name="l_eafb556167bc" formatted="false">"Wird vorgelesen"</string>
     <string name="l_eb0c254ec917" formatted="false">"Dieser Host hat kein sudo. Führe den Installationsbefehl selbst auf dem Host aus."</string>
+    <string name="l_eb20ab3bfc04" formatted="false">"Conduit-Plugin aktualisieren"</string>
     <string name="l_eb28210f7a63" formatted="false">"Einfaches ws:// funktioniert für Adressen im Heimnetz und in Tailscale. Ein Server im Internet braucht wss://."</string>
     <string name="l_eb5c5fd780b9" formatted="false">"Dein Sprachserver hat geantwortet, ohne Hermes zu fragen. Prüfe, ob Modelladresse und Schlüssel mit „Einstellungen“ &gt; „Sprachmodus“ &gt; „Local Live“ übereinstimmen, und starte ihn dann neu."</string>
     <string name="l_eb9a4bc1c0c1" formatted="false">"Termin"</string>

@@ -141,6 +141,7 @@
     <string name="l_0d5970601d13" formatted="false">"Instalar %s"</string>
     <string name="l_0d9d0df1102b" formatted="false">"Precisa de você"</string>
     <string name="l_0db80c25cc40" formatted="false">"O Conduit alcançou o servidor, mas o certificado TLS dele não foi emitido para este endereço. Conecte com um nome ou endereço IP listado no certificado, ou adicione este endereço ao certificado."</string>
+    <string name="l_0dc3807292e2" formatted="false">"Todas as páginas vivas"</string>
     <string name="l_0dd1383a0b6d" formatted="false">"Isso remove %s do Hermes. As pastas, os arquivos e as conversas dele são mantidos."</string>
     <string name="l_0ddc476fd94b" formatted="false">"Não foi possível ler os ajustes de chamadas do Hermes."</string>
     <string name="l_0df174301e42" formatted="false">"Contexto de longo prazo e padrões dos agentes delegados."</string>
@@ -221,6 +222,7 @@
     <string name="l_1575e5db3a50" formatted="false">"Expirou antes de a sala começar"</string>
     <string name="l_15bd4acbf0ba" formatted="false">"Ligar sobre aprovações e perguntas"</string>
     <string name="l_15d88eb6fc32" formatted="false">"Sem agendamento"</string>
+    <string name="l_15fd59dce227" formatted="false">"Esta página é grande demais para ser mostrada aqui."</string>
     <string name="l_1612e7f23da4" formatted="false">"O login salvo e os cookies deste painel serão apagados deste aparelho, e o compartilhamento de localização, dados de saúde e telefone com ele para. As notificações dele deixam de chegar a este aparelho. Os outros painéis não são afetados."</string>
     <string name="l_161a1122ea72" formatted="false">"Remover cabeçalho %s"</string>
     <string name="l_1627510b242f" formatted="false">"Ramificar"</string>
@@ -488,6 +490,9 @@
     <string name="l_2fcb98599c3d" formatted="false">"Use o Tailscale quando quiser acessar o Hermes com segurança fora de casa."</string>
     <string name="l_2fccb4697e15" formatted="false">"Imagem do Docker"</string>
     <string name="l_2fe298772d26" formatted="false">"Nenhuma ferramenta correspondente"</string>
+    <string name="l_301386bd1708_many" formatted="false">"%s versões"</string>
+    <string name="l_301386bd1708_one" formatted="false">"%s versão"</string>
+    <string name="l_301386bd1708_other" formatted="false">"%s versões"</string>
     <string name="l_302190228652" formatted="false">"Menor"</string>
     <string name="l_3023052e77fe" formatted="false">"Diretório de bots"</string>
     <string name="l_304a27041d47" formatted="false">"Períodos de silêncio"</string>
@@ -876,6 +881,7 @@
     <string name="l_54a2cf5e634d" formatted="false">"Navegador"</string>
     <string name="l_54ac8eb3adf4" formatted="false">"Redefinir abas"</string>
     <string name="l_54b50c708cc3" formatted="false">"O Conduit pergunta uma vez para cada provedor. Você pode retirar a permissão em Ajustes &gt; Voz."</string>
+    <string name="l_54eebea3536f" formatted="false">"Buscar páginas vivas"</string>
     <string name="l_5500eef9fdb1" formatted="false">"Próximo passo"</string>
     <string name="l_550d1b5257dc" formatted="false">"Atualizações de autoaprimoramento"</string>
     <string name="l_555a931574f3_many" formatted="false">"A cada %s de dias"</string>
@@ -1712,6 +1718,7 @@
     <string name="l_ab22b8aef18e" formatted="false">"Verificar primeiro"</string>
     <string name="l_ab23fbe6eeaf" formatted="false">"Marcar tudo como lido"</string>
     <string name="l_ab2e26dd8b88" formatted="false">"Plugins"</string>
+    <string name="l_ab2f3d277345" formatted="false">"Não foi possível recarregar a página. A cópia anterior está sendo exibida."</string>
     <string name="l_ab45ae5b415e" formatted="false">"Inserir código"</string>
     <string name="l_ab5641bb2a70" formatted="false">"%s terminou de responder."</string>
     <string name="l_ab76fcb41a8e" formatted="false">"Slug: %s"</string>
@@ -2349,6 +2356,7 @@
     <string name="l_ead19fb822ee" formatted="false">"Ultrarrápido"</string>
     <string name="l_eafb556167bc" formatted="false">"Lendo em voz alta"</string>
     <string name="l_eb0c254ec917" formatted="false">"Este host não tem sudo. Execute você mesmo o comando de instalação no host."</string>
+    <string name="l_eb20ab3bfc04" formatted="false">"Atualizar o plugin do Conduit"</string>
     <string name="l_eb28210f7a63" formatted="false">"ws:// simples funciona com endereços da rede de casa e do Tailscale. Um servidor na internet precisa de wss://."</string>
     <string name="l_eb5c5fd780b9" formatted="false">"Seu servidor de voz respondeu sem perguntar ao Hermes. Confira se o endereço do modelo e a chave correspondem a Ajustes &gt; Voz &gt; Local Live e reinicie-o."</string>
     <string name="l_eb9a4bc1c0c1" formatted="false">"Data"</string>

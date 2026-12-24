@@ -553,6 +553,8 @@ plus the translucent `AssistantActivity` (`ACTION_ASSIST`/`ACTION_VOICE_COMMAND`
 - **Published pages**: `::page{id="…"}` and `ui/PagesScreen.kt` draw pages from the plugin's `/pages` routes (`data/Pages.kt`) in that
   same preview WebView, plus one more bridge, `ConduitPageStorage`, behind `window.hermes.storage`. It reaches only that page's own data:
   the page id is fixed by the app, and `PagesApi` checks each key against the host's rule before it joins a signed-in request's path.
+  Pages are kept per profile, so the list reads one `PageStore` for the profile in use and one for each other bot of the roster
+  (`pageStores`, `listPages`). A store that can't be read keeps the rows it showed.
 - **Bot Screen (noVNC)**: `app/src/main/assets/botscreen/viewer.html` (bundled noVNC 1.7.0 page, unchanged from iOS) is loaded by
   `ui/BotScreenView.kt`'s `BotScreenWebView` inside `ui/BotScreenZoomContainer.kt` (sharp frame-resizing pinch zoom, pan, and native
   rounded outline clipping) under an offline `shouldInterceptRequest` sandbox (`https://appassets.androidplatform.net/`) that lets only

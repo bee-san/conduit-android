@@ -139,6 +139,7 @@
     <string name="l_0d5970601d13" formatted="false">"Yükle: %s"</string>
     <string name="l_0d9d0df1102b" formatted="false">"Seni bekliyor"</string>
     <string name="l_0db80c25cc40" formatted="false">"Conduit sunucuya ulaştı ancak TLS sertifikası bu adres için verilmemiş. Sertifikada listelenen bir ad veya IP adresiyle bağlanın ya da bu adresi sertifikaya ekleyin."</string>
+    <string name="l_0dc3807292e2" formatted="false">"Tüm Canlı Sayfalar"</string>
     <string name="l_0dd1383a0b6d" formatted="false">"Bu işlem %s projesini Hermes'ten kaldırır. Klasörleri, dosyaları ve konuşmaları korunur."</string>
     <string name="l_0ddc476fd94b" formatted="false">"Hermes'in arama ayarları okunamadı."</string>
     <string name="l_0df174301e42" formatted="false">"Uzun süreli bağlam ve devredilen ajan varsayılanları."</string>
@@ -218,6 +219,7 @@
     <string name="l_1575e5db3a50" formatted="false">"Oda başlamadan süresi doldu"</string>
     <string name="l_15bd4acbf0ba" formatted="false">"Onaylar ve sorular için ara"</string>
     <string name="l_15d88eb6fc32" formatted="false">"Zamanlama yok"</string>
+    <string name="l_15fd59dce227" formatted="false">"Bu sayfa burada gösterilemeyecek kadar büyük."</string>
     <string name="l_1612e7f23da4" formatted="false">"Bu panelin kayıtlı girişi ve çerezleri bu cihazdan silinecek ve onunla konum, sağlık verisi ve telefon paylaşımı duracak. Bildirimleri artık bu cihaza gelmez. Diğer paneller etkilenmez."</string>
     <string name="l_161a1122ea72" formatted="false">"%s. üstbilgiyi kaldır"</string>
     <string name="l_1627510b242f" formatted="false">"Dallandır"</string>
@@ -480,6 +482,8 @@
     <string name="l_2fcb98599c3d" formatted="false">"Evden uzaktayken Hermes'e güvenle ulaşmak istediğinizde Tailscale'i kullanın."</string>
     <string name="l_2fccb4697e15" formatted="false">"Docker imajı"</string>
     <string name="l_2fe298772d26" formatted="false">"Eşleşen araç yok"</string>
+    <string name="l_301386bd1708_one" formatted="false">"%s sürüm"</string>
+    <string name="l_301386bd1708_other" formatted="false">"%s sürüm"</string>
     <string name="l_302190228652" formatted="false">"Daha küçük"</string>
     <string name="l_3023052e77fe" formatted="false">"Bot dizini"</string>
     <string name="l_304a27041d47" formatted="false">"Sessiz zamanlar"</string>
@@ -859,6 +863,7 @@
     <string name="l_54a2cf5e634d" formatted="false">"Tarayıcı"</string>
     <string name="l_54ac8eb3adf4" formatted="false">"Sekmeleri Sıfırla"</string>
     <string name="l_54b50c708cc3" formatted="false">"Conduit her sağlayıcı için bir kez sorar. İzni Ayarlar &gt; Ses bölümünden geri alabilirsiniz."</string>
+    <string name="l_54eebea3536f" formatted="false">"Canlı Sayfalarda Ara"</string>
     <string name="l_5500eef9fdb1" formatted="false">"Sonraki adım"</string>
     <string name="l_550d1b5257dc" formatted="false">"Kendini geliştirme güncellemeleri"</string>
     <string name="l_555a931574f3_one" formatted="false">"Her %s günde bir"</string>
@@ -1684,6 +1689,7 @@
     <string name="l_ab22b8aef18e" formatted="false">"Önce kontrol et"</string>
     <string name="l_ab23fbe6eeaf" formatted="false">"Tümünü Okundu Olarak İşaretle"</string>
     <string name="l_ab2e26dd8b88" formatted="false">"Eklentiler"</string>
+    <string name="l_ab2f3d277345" formatted="false">"Sayfa yeniden yüklenemedi. Önceki kopya gösteriliyor."</string>
     <string name="l_ab45ae5b415e" formatted="false">"Kodu gir"</string>
     <string name="l_ab5641bb2a70" formatted="false">"%s yanıtlamayı bitirdi."</string>
     <string name="l_ab76fcb41a8e" formatted="false">"Kısa ad: %s"</string>
@@ -2315,6 +2321,7 @@
     <string name="l_ead19fb822ee" formatted="false">"Ultra hızlı"</string>
     <string name="l_eafb556167bc" formatted="false">"Sesli okunuyor"</string>
     <string name="l_eb0c254ec917" formatted="false">"Bu sunucuda sudo yok. Kurulum komutunu sunucuda kendiniz çalıştırın."</string>
+    <string name="l_eb20ab3bfc04" formatted="false">"Conduit eklentisini güncelle"</string>
     <string name="l_eb28210f7a63" formatted="false">"Düz ws:// ev ağı ve Tailscale adreslerinde çalışır. İnternetteki bir sunucu wss:// gerektirir."</string>
     <string name="l_eb5c5fd780b9" formatted="false">"Konuşma sunucunuz Hermes'e sormadan yanıt verdi. Model adresi ile anahtarın Ayarlar &gt; Ses &gt; Local Live ile eşleştiğini denetleyin, sonra sunucuyu yeniden başlatın."</string>
     <string name="l_eb9a4bc1c0c1" formatted="false">"Tarih"</string>

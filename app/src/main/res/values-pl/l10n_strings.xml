@@ -143,6 +143,7 @@
     <string name="l_0d5970601d13" formatted="false">"Zainstaluj %s"</string>
     <string name="l_0d9d0df1102b" formatted="false">"Czeka na ciebie"</string>
     <string name="l_0db80c25cc40" formatted="false">"Conduit połączył się z serwerem, ale jego certyfikat TLS nie został wystawiony dla tego adresu. Połącz się przez nazwę lub adres IP podane w certyfikacie albo dodaj ten adres do certyfikatu."</string>
+    <string name="l_0dc3807292e2" formatted="false">"Wszystkie strony na żywo"</string>
     <string name="l_0dd1383a0b6d" formatted="false">"Spowoduje to usunięcie projektu „%s” z Hermesa. Jego foldery, pliki i rozmowy zostaną zachowane."</string>
     <string name="l_0ddc476fd94b" formatted="false">"Nie udało się odczytać ustawień połączeń Hermesa."</string>
     <string name="l_0df174301e42" formatted="false">"Długoterminowy kontekst i domyślne ustawienia agentów delegowanych."</string>
@@ -224,6 +225,7 @@
     <string name="l_1575e5db3a50" formatted="false">"Wygasło przed startem pokoju"</string>
     <string name="l_15bd4acbf0ba" formatted="false">"Dzwoń w sprawie zgód i pytań"</string>
     <string name="l_15d88eb6fc32" formatted="false">"Brak harmonogramu"</string>
+    <string name="l_15fd59dce227" formatted="false">"Ta strona jest za duża, by ją tu pokazać."</string>
     <string name="l_1612e7f23da4" formatted="false">"Zapisane logowanie i pliki cookie tego panelu zostaną usunięte z tego urządzenia, a udostępnianie mu lokalizacji, danych zdrowotnych i telefonu zostanie zatrzymane. Jego powiadomienia przestaną docierać na to urządzenie. Nie wpłynie to na inne panele."</string>
     <string name="l_161a1122ea72" formatted="false">"Usuń nagłówek %s"</string>
     <string name="l_1627510b242f" formatted="false">"Rozgałęź"</string>
@@ -496,6 +498,10 @@
     <string name="l_2fcb98599c3d" formatted="false">"Wybierz Tailscale, jeśli chcesz bezpiecznie łączyć się z Hermesem poza domem."</string>
     <string name="l_2fccb4697e15" formatted="false">"Obraz Docker"</string>
     <string name="l_2fe298772d26" formatted="false">"Brak pasujących narzędzi"</string>
+    <string name="l_301386bd1708_few" formatted="false">"%s wersje"</string>
+    <string name="l_301386bd1708_many" formatted="false">"%s wersji"</string>
+    <string name="l_301386bd1708_one" formatted="false">"%s wersja"</string>
+    <string name="l_301386bd1708_other" formatted="false">"%s wersji"</string>
     <string name="l_302190228652" formatted="false">"Mniejszy"</string>
     <string name="l_3023052e77fe" formatted="false">"Katalog botów"</string>
     <string name="l_304a27041d47" formatted="false">"Czas ciszy"</string>
@@ -893,6 +899,7 @@
     <string name="l_54a2cf5e634d" formatted="false">"Przeglądarka"</string>
     <string name="l_54ac8eb3adf4" formatted="false">"Przywróć karty"</string>
     <string name="l_54b50c708cc3" formatted="false">"Conduit pyta raz dla każdego dostawcy. Zgodę możesz wycofać w sekcji Ustawienia &gt; Głos."</string>
+    <string name="l_54eebea3536f" formatted="false">"Szukaj stron na żywo"</string>
     <string name="l_5500eef9fdb1" formatted="false">"Następny krok"</string>
     <string name="l_550d1b5257dc" formatted="false">"Aktualizacje samodoskonalenia"</string>
     <string name="l_555a931574f3_few" formatted="false">"Co %s dni"</string>
@@ -1740,6 +1747,7 @@
     <string name="l_ab22b8aef18e" formatted="false">"Najpierw sprawdź"</string>
     <string name="l_ab23fbe6eeaf" formatted="false">"Oznacz wszystkie jako przeczytane"</string>
     <string name="l_ab2e26dd8b88" formatted="false">"Wtyczki"</string>
+    <string name="l_ab2f3d277345" formatted="false">"Nie udało się odświeżyć strony. Wyświetlana jest poprzednia kopia."</string>
     <string name="l_ab45ae5b415e" formatted="false">"Wpisz kod"</string>
     <string name="l_ab5641bb2a70" formatted="false">"%s: odpowiedź gotowa."</string>
     <string name="l_ab76fcb41a8e" formatted="false">"Identyfikator: %s"</string>
@@ -2383,6 +2391,7 @@
     <string name="l_ead19fb822ee" formatted="false">"Ultraszybki"</string>
     <string name="l_eafb556167bc" formatted="false">"Czytanie na głos"</string>
     <string name="l_eb0c254ec917" formatted="false">"Ten host nie ma sudo. Uruchom polecenie instalacji na hoście samodzielnie."</string>
+    <string name="l_eb20ab3bfc04" formatted="false">"Zaktualizuj wtyczkę Conduit"</string>
     <string name="l_eb28210f7a63" formatted="false">"Zwykłe ws:// działa dla adresów w sieci domowej i Tailscale. Serwer w internecie wymaga wss://."</string>
     <string name="l_eb5c5fd780b9" formatted="false">"Twój serwer mowy odpowiedział bez pytania Hermesa. Sprawdź, czy adres modelu i klucz zgadzają się z sekcją Ustawienia &gt; Głos &gt; Local Live, a potem uruchom go ponownie."</string>
     <string name="l_eb9a4bc1c0c1" formatted="false">"Data"</string>

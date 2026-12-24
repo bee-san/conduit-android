@@ -186,6 +186,7 @@
     <string name="l_0d9d0df1102b" formatted="false">"需要你处理"</string>
     <string name="l_0db3b071497f" formatted="false">"心肺功能（VO2 max）"</string>
     <string name="l_0db80c25cc40" formatted="false">"Conduit 已连接到服务器，但其 TLS 证书不是为此地址签发的。请使用证书中列出的名称或 IP 地址连接，或将此地址添加到证书中。"</string>
+    <string name="l_0dc3807292e2" formatted="false">"所有实时页面"</string>
     <string name="l_0dd1383a0b6d" formatted="false">"这会从 Hermes 中移除“%s”。其文件夹、文件和对话都会保留。"</string>
     <string name="l_0ddc476fd94b" formatted="false">"无法读取 Hermes 的来电设置。"</string>
     <string name="l_0df174301e42" formatted="false">"长期上下文与委派智能体默认设置。"</string>
@@ -285,6 +286,7 @@
     <string name="l_15bd4acbf0ba" formatted="false">"需要批准或回答时来电"</string>
     <string name="l_15d88eb6fc32" formatted="false">"未排程"</string>
     <string name="l_15dbfd8ee387" formatted="false">"清除 Firebase 设置"</string>
+    <string name="l_15fd59dce227" formatted="false">"此页面太大，无法在此显示。"</string>
     <string name="l_1612e7f23da4" formatted="false">"此仪表板已保存的登录信息和 Cookie 将从此设备删除，与它共享的位置、健康数据和电话信息也会停止。它的通知也不会再发送到此设备。其他仪表板不受影响。"</string>
     <string name="l_161a1122ea72" formatted="false">"移除请求头 %s"</string>
     <string name="l_16213f85d7a6" formatted="false">"应用更新"</string>
@@ -624,6 +626,7 @@
     <string name="l_2fcb98599c3d" formatted="false">"当你在外也想安全访问 Hermes 时，请使用 Tailscale。"</string>
     <string name="l_2fccb4697e15" formatted="false">"Docker 镜像"</string>
     <string name="l_2fe298772d26" formatted="false">"没有匹配的工具"</string>
+    <string name="l_301386bd1708_other" formatted="false">"%s 个版本"</string>
     <string name="l_302190228652" formatted="false">"较小"</string>
     <string name="l_3023052e77fe" formatted="false">"机器人目录"</string>
     <string name="l_304a27041d47" formatted="false">"安静时段"</string>
@@ -1108,6 +1111,7 @@
     <string name="l_54ac8eb3adf4" formatted="false">"重置标签页"</string>
     <string name="l_54b50c708cc3" formatted="false">"Conduit 对每个服务商只询问一次。你可以在「设置」&gt;「语音」中撤回。"</string>
     <string name="l_54d8631f5b94" formatted="false">"Android 通话传送"</string>
+    <string name="l_54eebea3536f" formatted="false">"搜索实时页面"</string>
     <string name="l_5500eef9fdb1" formatted="false">"下一步"</string>
     <string name="l_550d1b5257dc" formatted="false">"自我改进更新"</string>
     <string name="l_555a931574f3_other" formatted="false">"每 %s 天"</string>
@@ -2191,6 +2195,7 @@
     <string name="l_ab22b8aef18e" formatted="false">"先检查"</string>
     <string name="l_ab23fbe6eeaf" formatted="false">"全部标为已读"</string>
     <string name="l_ab2e26dd8b88" formatted="false">"插件"</string>
+    <string name="l_ab2f3d277345" formatted="false">"无法重新加载此页面。正在显示之前的副本。"</string>
     <string name="l_ab3609cb5cd8" formatted="false">"推送中继器的响应是 Conduit 无法理解的内容。"</string>
     <string name="l_ab45ae5b415e" formatted="false">"输入验证码"</string>
     <string name="l_ab5641bb2a70" formatted="false">"%s 已回复完毕。"</string>
@@ -3015,6 +3020,7 @@
     <string name="l_ead19fb822ee" formatted="false">"超快"</string>
     <string name="l_eafb556167bc" formatted="false">"正在朗读"</string>
     <string name="l_eb0c254ec917" formatted="false">"此主机没有 sudo。请自行在主机上运行安装命令。"</string>
+    <string name="l_eb20ab3bfc04" formatted="false">"更新 Conduit 插件"</string>
     <string name="l_eb28210f7a63" formatted="false">"家庭网络和 Tailscale 地址可以直接使用 ws://。互联网上的服务器需要 wss://。"</string>
     <string name="l_eb56239e9449" formatted="false">"取消置顶消息"</string>
     <string name="l_eb5c5fd780b9" formatted="false">"你的语音服务器没有询问 Hermes 就作答了。请确认它的模型地址和密钥与「设置」&gt;「语音」&gt;「Local Live」一致，然后重启它。"</string>

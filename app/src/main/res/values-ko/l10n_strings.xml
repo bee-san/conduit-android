@@ -137,6 +137,7 @@
     <string name="l_0d5970601d13" formatted="false">"%s 설치"</string>
     <string name="l_0d9d0df1102b" formatted="false">"확인 필요"</string>
     <string name="l_0db80c25cc40" formatted="false">"Conduit가 서버에 연결했지만 해당 TLS 인증서는 이 주소용으로 발급되지 않았습니다. 인증서에 나열된 이름이나 IP 주소로 연결하거나 이 주소를 인증서에 추가하세요."</string>
+    <string name="l_0dc3807292e2" formatted="false">"모든 라이브 페이지"</string>
     <string name="l_0dd1383a0b6d" formatted="false">"Hermes에서 %s 프로젝트를 제거해요. 폴더, 파일, 대화는 그대로 유지돼요."</string>
     <string name="l_0ddc476fd94b" formatted="false">"Hermes 통화 설정을 읽을 수 없었어요."</string>
     <string name="l_0df174301e42" formatted="false">"장기 컨텍스트 및 위임 에이전트 기본값."</string>
@@ -215,6 +216,7 @@
     <string name="l_1575e5db3a50" formatted="false">"방이 시작되기 전에 만료됐어요"</string>
     <string name="l_15bd4acbf0ba" formatted="false">"승인과 질문이 있을 때 전화"</string>
     <string name="l_15d88eb6fc32" formatted="false">"일정 없음"</string>
+    <string name="l_15fd59dce227" formatted="false">"이 페이지는 너무 커서 여기에 표시할 수 없습니다."</string>
     <string name="l_1612e7f23da4" formatted="false">"이 대시보드에 저장된 로그인 정보와 쿠키가 이 기기에서 삭제되고, 이 대시보드와의 위치, 건강 데이터, 전화 공유도 중단돼요. 이 대시보드의 알림도 이 기기로 더 이상 오지 않아요. 다른 대시보드에는 영향이 없어요."</string>
     <string name="l_161a1122ea72" formatted="false">"헤더 %s 제거"</string>
     <string name="l_1627510b242f" formatted="false">"분기"</string>
@@ -472,6 +474,7 @@
     <string name="l_2fcb98599c3d" formatted="false">"집 밖에서도 Hermes에 안전하게 접속하려면 Tailscale을 사용하세요."</string>
     <string name="l_2fccb4697e15" formatted="false">"Docker 이미지"</string>
     <string name="l_2fe298772d26" formatted="false">"일치하는 도구가 없습니다"</string>
+    <string name="l_301386bd1708_other" formatted="false">"버전 %s개"</string>
     <string name="l_302190228652" formatted="false">"작게"</string>
     <string name="l_3023052e77fe" formatted="false">"봇 디렉터리"</string>
     <string name="l_304a27041d47" formatted="false">"조용한 시간"</string>
@@ -842,6 +845,7 @@
     <string name="l_54a2cf5e634d" formatted="false">"브라우저"</string>
     <string name="l_54ac8eb3adf4" formatted="false">"탭 재설정"</string>
     <string name="l_54b50c708cc3" formatted="false">"Conduit은 제공자마다 한 번만 물어봐요. ‘설정’ &gt; ‘음성’에서 철회할 수 있어요."</string>
+    <string name="l_54eebea3536f" formatted="false">"라이브 페이지 검색"</string>
     <string name="l_5500eef9fdb1" formatted="false">"다음 단계"</string>
     <string name="l_550d1b5257dc" formatted="false">"자기 개선 업데이트"</string>
     <string name="l_555a931574f3_other" formatted="false">"%s일마다"</string>
@@ -1656,6 +1660,7 @@
     <string name="l_ab22b8aef18e" formatted="false">"먼저 확인"</string>
     <string name="l_ab23fbe6eeaf" formatted="false">"모두 읽음으로 표시"</string>
     <string name="l_ab2e26dd8b88" formatted="false">"플러그인"</string>
+    <string name="l_ab2f3d277345" formatted="false">"페이지를 새로고침하지 못했습니다. 이전 사본을 표시합니다."</string>
     <string name="l_ab45ae5b415e" formatted="false">"코드 입력"</string>
     <string name="l_ab5641bb2a70" formatted="false">"%s이(가) 응답을 마쳤어요."</string>
     <string name="l_ab76fcb41a8e" formatted="false">"슬러그: %s"</string>
@@ -2281,6 +2286,7 @@
     <string name="l_ead19fb822ee" formatted="false">"초고속"</string>
     <string name="l_eafb556167bc" formatted="false">"소리 내어 읽는 중"</string>
     <string name="l_eb0c254ec917" formatted="false">"이 호스트에는 sudo가 없습니다. 호스트에서 설치 명령을 직접 실행하세요."</string>
+    <string name="l_eb20ab3bfc04" formatted="false">"Conduit 플러그인 업데이트"</string>
     <string name="l_eb28210f7a63" formatted="false">"일반 ws://는 홈 네트워크와 Tailscale 주소에서 사용할 수 있어요. 인터넷에 있는 서버는 wss://가 필요해요."</string>
     <string name="l_eb5c5fd780b9" formatted="false">"음성 서버가 Hermes에 묻지 않고 답했어요. 모델 주소와 키가 ‘설정’ &gt; ‘음성’ &gt; ‘Local Live’와 같은지 확인한 뒤 서버를 다시 시작하세요."</string>
     <string name="l_eb9a4bc1c0c1" formatted="false">"날짜"</string>

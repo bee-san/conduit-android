@@ -137,6 +137,7 @@
     <string name="l_0d5970601d13" formatted="false">"Pasang %s"</string>
     <string name="l_0d9d0df1102b" formatted="false">"Perlu kamu"</string>
     <string name="l_0db80c25cc40" formatted="false">"Conduit menjangkau server, tetapi sertifikat TLS-nya tidak diterbitkan untuk alamat ini. Hubungkan dengan nama atau alamat IP yang tercantum di sertifikat, atau tambahkan alamat ini ke sertifikat."</string>
+    <string name="l_0dc3807292e2" formatted="false">"Semua Halaman Langsung"</string>
     <string name="l_0dd1383a0b6d" formatted="false">"Tindakan ini menghapus %s dari Hermes. Folder, file, dan percakapannya tetap disimpan."</string>
     <string name="l_0ddc476fd94b" formatted="false">"Tidak dapat membaca pengaturan panggilan Hermes."</string>
     <string name="l_0df174301e42" formatted="false">"Konteks jangka panjang dan default agen delegasi."</string>
@@ -215,6 +216,7 @@
     <string name="l_1575e5db3a50" formatted="false">"Kedaluwarsa sebelum ruang dimulai"</string>
     <string name="l_15bd4acbf0ba" formatted="false">"Telepon untuk persetujuan dan pertanyaan"</string>
     <string name="l_15d88eb6fc32" formatted="false">"Tidak ada jadwal"</string>
+    <string name="l_15fd59dce227" formatted="false">"Halaman ini terlalu besar untuk ditampilkan di sini."</string>
     <string name="l_1612e7f23da4" formatted="false">"Login dan cookie yang disimpan untuk dasbor ini akan dihapus dari perangkat ini, dan berbagi lokasi, data kesehatan, serta ponsel dengannya akan berhenti. Notifikasinya tidak lagi masuk ke perangkat ini. Dasbor lain tidak terpengaruh."</string>
     <string name="l_161a1122ea72" formatted="false">"Hapus header %s"</string>
     <string name="l_1627510b242f" formatted="false">"Cabangkan"</string>
@@ -472,6 +474,7 @@
     <string name="l_2fcb98599c3d" formatted="false">"Gunakan Tailscale jika Anda ingin menjangkau Hermes dengan aman saat berada di luar rumah."</string>
     <string name="l_2fccb4697e15" formatted="false">"Image Docker"</string>
     <string name="l_2fe298772d26" formatted="false">"Tidak ada alat yang cocok"</string>
+    <string name="l_301386bd1708_other" formatted="false">"%s versi"</string>
     <string name="l_302190228652" formatted="false">"Lebih Kecil"</string>
     <string name="l_3023052e77fe" formatted="false">"Direktori bot"</string>
     <string name="l_304a27041d47" formatted="false">"Waktu tenang"</string>
@@ -842,6 +845,7 @@
     <string name="l_54a2cf5e634d" formatted="false">"Browser"</string>
     <string name="l_54ac8eb3adf4" formatted="false">"Atur Ulang Tab"</string>
     <string name="l_54b50c708cc3" formatted="false">"Conduit bertanya sekali untuk setiap penyedia. Anda dapat menariknya kembali di Pengaturan &gt; Suara."</string>
+    <string name="l_54eebea3536f" formatted="false">"Cari Halaman Langsung"</string>
     <string name="l_5500eef9fdb1" formatted="false">"Langkah berikutnya"</string>
     <string name="l_550d1b5257dc" formatted="false">"Pembaruan perbaikan diri"</string>
     <string name="l_555a931574f3_other" formatted="false">"Setiap %s hari"</string>
@@ -1656,6 +1660,7 @@
     <string name="l_ab22b8aef18e" formatted="false">"Periksa dulu"</string>
     <string name="l_ab23fbe6eeaf" formatted="false">"Tandai Semua Sudah Dibaca"</string>
     <string name="l_ab2e26dd8b88" formatted="false">"Plugin"</string>
+    <string name="l_ab2f3d277345" formatted="false">"Halaman ini gagal dimuat ulang. Salinan sebelumnya ditampilkan."</string>
     <string name="l_ab45ae5b415e" formatted="false">"Masukkan kode"</string>
     <string name="l_ab5641bb2a70" formatted="false">"%s selesai menjawab."</string>
     <string name="l_ab76fcb41a8e" formatted="false">"Slug: %s"</string>
@@ -2281,6 +2286,7 @@
     <string name="l_ead19fb822ee" formatted="false">"Ultracepat"</string>
     <string name="l_eafb556167bc" formatted="false">"Membacakan"</string>
     <string name="l_eb0c254ec917" formatted="false">"Host ini tidak punya sudo. Jalankan sendiri perintah instalasi di host."</string>
+    <string name="l_eb20ab3bfc04" formatted="false">"Perbarui plugin Conduit"</string>
     <string name="l_eb28210f7a63" formatted="false">"ws:// biasa berfungsi untuk alamat jaringan rumah dan Tailscale. Server di internet memerlukan wss://."</string>
     <string name="l_eb5c5fd780b9" formatted="false">"Server suara Anda menjawab tanpa bertanya ke Hermes. Pastikan alamat model dan kuncinya sama dengan Pengaturan &gt; Suara &gt; Local Live, lalu mulai ulang server."</string>
     <string name="l_eb9a4bc1c0c1" formatted="false">"Tanggal"</string>

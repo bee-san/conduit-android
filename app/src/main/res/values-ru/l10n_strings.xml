@@ -143,6 +143,7 @@
     <string name="l_0d5970601d13" formatted="false">"Установить %s"</string>
     <string name="l_0d9d0df1102b" formatted="false">"Нужно ваше участие"</string>
     <string name="l_0db80c25cc40" formatted="false">"Conduit связался с сервером, но его сертификат TLS выпущен не для этого адреса. Подключайтесь по имени или IP-адресу, указанному в сертификате, или добавьте этот адрес в сертификат."</string>
+    <string name="l_0dc3807292e2" formatted="false">"Все живые страницы"</string>
     <string name="l_0dd1383a0b6d" formatted="false">"Проект %s будет удалён из Hermes. Его папки, файлы и чаты сохранятся."</string>
     <string name="l_0ddc476fd94b" formatted="false">"Не удалось прочитать настройки звонков Hermes."</string>
     <string name="l_0df174301e42" formatted="false">"Долгосрочный контекст и параметры делегированных агентов по умолчанию."</string>
@@ -224,6 +225,7 @@
     <string name="l_1575e5db3a50" formatted="false">"Истекло до запуска комнаты"</string>
     <string name="l_15bd4acbf0ba" formatted="false">"Звонить по одобрениям и вопросам"</string>
     <string name="l_15d88eb6fc32" formatted="false">"Без расписания"</string>
+    <string name="l_15fd59dce227" formatted="false">"Эта страница слишком большая, чтобы показать её здесь."</string>
     <string name="l_1612e7f23da4" formatted="false">"Сохранённые данные входа и cookie этого дашборда будут удалены с этого устройства, а передача ему геопозиции, данных о здоровье и телефона прекратится. Его уведомления перестанут приходить на это устройство. Другие дашборды это не затронет."</string>
     <string name="l_161a1122ea72" formatted="false">"Удалить заголовок %s"</string>
     <string name="l_1627510b242f" formatted="false">"Ответвить"</string>
@@ -496,6 +498,10 @@
     <string name="l_2fcb98599c3d" formatted="false">"Используйте Tailscale, если хотите безопасно подключаться к Hermes вне дома."</string>
     <string name="l_2fccb4697e15" formatted="false">"Образ Docker"</string>
     <string name="l_2fe298772d26" formatted="false">"Нет подходящих инструментов"</string>
+    <string name="l_301386bd1708_few" formatted="false">"%s версии"</string>
+    <string name="l_301386bd1708_many" formatted="false">"%s версий"</string>
+    <string name="l_301386bd1708_one" formatted="false">"%s версия"</string>
+    <string name="l_301386bd1708_other" formatted="false">"%s версии"</string>
     <string name="l_302190228652" formatted="false">"Мельче"</string>
     <string name="l_3023052e77fe" formatted="false">"Справочник ботов"</string>
     <string name="l_304a27041d47" formatted="false">"Тихое время"</string>
@@ -893,6 +899,7 @@
     <string name="l_54a2cf5e634d" formatted="false">"Браузер"</string>
     <string name="l_54ac8eb3adf4" formatted="false">"Сбросить вкладки"</string>
     <string name="l_54b50c708cc3" formatted="false">"Conduit спрашивает один раз для каждого провайдера. Отозвать согласие можно в разделе «Настройки › Голос»."</string>
+    <string name="l_54eebea3536f" formatted="false">"Поиск по живым страницам"</string>
     <string name="l_5500eef9fdb1" formatted="false">"Следующий шаг"</string>
     <string name="l_550d1b5257dc" formatted="false">"Обновления самоулучшения"</string>
     <string name="l_555a931574f3_few" formatted="false">"Каждые %s дня"</string>
@@ -1740,6 +1747,7 @@
     <string name="l_ab22b8aef18e" formatted="false">"Сначала проверить"</string>
     <string name="l_ab23fbe6eeaf" formatted="false">"Отметить все как прочитанные"</string>
     <string name="l_ab2e26dd8b88" formatted="false">"Плагины"</string>
+    <string name="l_ab2f3d277345" formatted="false">"Не удалось обновить страницу. Показана предыдущая копия."</string>
     <string name="l_ab45ae5b415e" formatted="false">"Ввести код"</string>
     <string name="l_ab5641bb2a70" formatted="false">"%s: ответ готов."</string>
     <string name="l_ab76fcb41a8e" formatted="false">"Слаг: %s"</string>
@@ -2383,6 +2391,7 @@
     <string name="l_ead19fb822ee" formatted="false">"Сверхбыстро"</string>
     <string name="l_eafb556167bc" formatted="false">"Чтение вслух"</string>
     <string name="l_eb0c254ec917" formatted="false">"На этом хосте нет sudo. Выполните команду установки на хосте сами."</string>
+    <string name="l_eb20ab3bfc04" formatted="false">"Обновить плагин Conduit"</string>
     <string name="l_eb28210f7a63" formatted="false">"Обычный ws:// подходит для адресов домашней сети и Tailscale. Серверу в интернете нужен wss://."</string>
     <string name="l_eb5c5fd780b9" formatted="false">"Ваш речевой сервер ответил, не спросив Hermes. Проверьте, что адрес модели и ключ совпадают с «Настройки › Голос › Local Live», затем перезапустите его."</string>
     <string name="l_eb9a4bc1c0c1" formatted="false">"Дата"</string>

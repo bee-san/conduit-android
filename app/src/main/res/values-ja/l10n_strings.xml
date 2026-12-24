@@ -137,6 +137,7 @@
     <string name="l_0d5970601d13" formatted="false">"%s をインストール"</string>
     <string name="l_0d9d0df1102b" formatted="false">"対応が必要"</string>
     <string name="l_0db80c25cc40" formatted="false">"Conduitはサーバーに接続できましたが、そのTLS証明書はこのアドレス用に発行されていません。証明書に記載された名前またはIPアドレスで接続するか、このアドレスを証明書に追加してください。"</string>
+    <string name="l_0dc3807292e2" formatted="false">"すべてのライブページ"</string>
     <string name="l_0dd1383a0b6d" formatted="false">"Hermesから「%s」を削除します。フォルダ、ファイル、チャットは保持されます。"</string>
     <string name="l_0ddc476fd94b" formatted="false">"Hermesの通話設定を読み込めませんでした。"</string>
     <string name="l_0df174301e42" formatted="false">"長期コンテキストと委任エージェントのデフォルト設定です。"</string>
@@ -215,6 +216,7 @@
     <string name="l_1575e5db3a50" formatted="false">"グループが始まる前に期限が切れました"</string>
     <string name="l_15bd4acbf0ba" formatted="false">"承認や質問があるときに電話"</string>
     <string name="l_15d88eb6fc32" formatted="false">"スケジュールなし"</string>
+    <string name="l_15fd59dce227" formatted="false">"このページは大きすぎてここに表示できません。"</string>
     <string name="l_1612e7f23da4" formatted="false">"このダッシュボードの保存済みのサインイン情報とCookieがこのデバイスから削除され、このダッシュボードとの位置情報、ヘルスケアデータ、電話の共有も停止します。このダッシュボードの通知もこのデバイスに届かなくなります。ほかのダッシュボードには影響しません。"</string>
     <string name="l_161a1122ea72" formatted="false">"ヘッダ%sを削除"</string>
     <string name="l_1627510b242f" formatted="false">"分岐"</string>
@@ -472,6 +474,7 @@
     <string name="l_2fcb98599c3d" formatted="false">"外出先からHermesに安全にアクセスしたい場合は、Tailscaleを使用してください。"</string>
     <string name="l_2fccb4697e15" formatted="false">"Docker イメージ"</string>
     <string name="l_2fe298772d26" formatted="false">"一致するツールはありません"</string>
+    <string name="l_301386bd1708_other" formatted="false">"%s個のバージョン"</string>
     <string name="l_302190228652" formatted="false">"小"</string>
     <string name="l_3023052e77fe" formatted="false">"ボットディレクトリ"</string>
     <string name="l_304a27041d47" formatted="false">"静かにする期間"</string>
@@ -842,6 +845,7 @@
     <string name="l_54a2cf5e634d" formatted="false">"ブラウザ"</string>
     <string name="l_54ac8eb3adf4" formatted="false">"タブをリセット"</string>
     <string name="l_54b50c708cc3" formatted="false">"Conduitはプロバイダごとに一度だけ確認します。「設定」&gt;「音声」でいつでも取り消せます。"</string>
+    <string name="l_54eebea3536f" formatted="false">"ライブページを検索"</string>
     <string name="l_5500eef9fdb1" formatted="false">"次のステップ"</string>
     <string name="l_550d1b5257dc" formatted="false">"自己改善の更新"</string>
     <string name="l_555a931574f3_other" formatted="false">"%s日ごと"</string>
@@ -1656,6 +1660,7 @@
     <string name="l_ab22b8aef18e" formatted="false">"まず確認"</string>
     <string name="l_ab23fbe6eeaf" formatted="false">"すべて既読にする"</string>
     <string name="l_ab2e26dd8b88" formatted="false">"プラグイン"</string>
+    <string name="l_ab2f3d277345" formatted="false">"ページを再読み込みできませんでした。前のコピーを表示しています。"</string>
     <string name="l_ab45ae5b415e" formatted="false">"コードを入力"</string>
     <string name="l_ab5641bb2a70" formatted="false">"%sが応答を終えました。"</string>
     <string name="l_ab76fcb41a8e" formatted="false">"スラッグ：%s"</string>
@@ -2281,6 +2286,7 @@
     <string name="l_ead19fb822ee" formatted="false">"超高速"</string>
     <string name="l_eafb556167bc" formatted="false">"読み上げ中"</string>
     <string name="l_eb0c254ec917" formatted="false">"このホストにはsudoがありません。ホストで自分でインストールコマンドを実行してください。"</string>
+    <string name="l_eb20ab3bfc04" formatted="false">"Conduitプラグインをアップデート"</string>
     <string name="l_eb28210f7a63" formatted="false">"暗号化なしの ws:// はホームネットワークと Tailscale のアドレスで使えます。インターネット上のサーバーには wss:// が必要です。"</string>
     <string name="l_eb5c5fd780b9" formatted="false">"音声サーバーが Hermes に問い合わせずに応答しました。モデルアドレスとキーが「設定」&gt;「音声」&gt;「Local Live」と一致しているか確認してから、サーバーを再起動してください。"</string>
     <string name="l_eb9a4bc1c0c1" formatted="false">"日付"</string>

@@ -141,6 +141,7 @@
     <string name="l_0d5970601d13" formatted="false">"Installer %s"</string>
     <string name="l_0d9d0df1102b" formatted="false">"Attend ta réponse"</string>
     <string name="l_0db80c25cc40" formatted="false">"Conduit a atteint le serveur, mais son certificat TLS n’est pas émis pour cette adresse. Connectez-vous avec un nom ou une adresse IP indiqués dans le certificat, ou ajoutez cette adresse au certificat."</string>
+    <string name="l_0dc3807292e2" formatted="false">"Toutes les pages vivantes"</string>
     <string name="l_0dd1383a0b6d" formatted="false">"Cette action retire %s d'Hermes. Ses dossiers, fichiers et conversations sont conservés."</string>
     <string name="l_0ddc476fd94b" formatted="false">"Impossible de lire les réglages d'appel d'Hermes."</string>
     <string name="l_0df174301e42" formatted="false">"Contexte à long terme et valeurs par défaut des agents délégués."</string>
@@ -221,6 +222,7 @@
     <string name="l_1575e5db3a50" formatted="false">"Expiré avant le démarrage du salon"</string>
     <string name="l_15bd4acbf0ba" formatted="false">"Appeler pour les approbations et les questions"</string>
     <string name="l_15d88eb6fc32" formatted="false">"Aucune planification"</string>
+    <string name="l_15fd59dce227" formatted="false">"Cette page est trop volumineuse pour s’afficher ici."</string>
     <string name="l_1612e7f23da4" formatted="false">"La connexion enregistrée et les cookies de ce tableau de bord seront supprimés de cet appareil, et le partage de la position, des données de santé et du téléphone avec lui s'arrête. Ses notifications n'arrivent plus sur cet appareil. Les autres tableaux de bord ne sont pas concernés."</string>
     <string name="l_161a1122ea72" formatted="false">"Supprimer l'en-tête %s"</string>
     <string name="l_1627510b242f" formatted="false">"Dupliquer en branche"</string>
@@ -488,6 +490,9 @@
     <string name="l_2fcb98599c3d" formatted="false">"Utilisez Tailscale pour joindre Hermes en toute sécurité lorsque vous n'êtes pas chez vous."</string>
     <string name="l_2fccb4697e15" formatted="false">"Image Docker"</string>
     <string name="l_2fe298772d26" formatted="false">"Aucun outil correspondant"</string>
+    <string name="l_301386bd1708_many" formatted="false">"%s versions"</string>
+    <string name="l_301386bd1708_one" formatted="false">"%s version"</string>
+    <string name="l_301386bd1708_other" formatted="false">"%s versions"</string>
     <string name="l_302190228652" formatted="false">"Plus petit"</string>
     <string name="l_3023052e77fe" formatted="false">"Annuaire des bots"</string>
     <string name="l_304a27041d47" formatted="false">"Périodes de silence"</string>
@@ -876,6 +881,7 @@
     <string name="l_54a2cf5e634d" formatted="false">"Navigateur"</string>
     <string name="l_54ac8eb3adf4" formatted="false">"Réinitialiser les onglets"</string>
     <string name="l_54b50c708cc3" formatted="false">"Conduit demande une fois par fournisseur. Vous pouvez retirer votre accord dans Réglages &gt; Voix."</string>
+    <string name="l_54eebea3536f" formatted="false">"Rechercher dans les pages vivantes"</string>
     <string name="l_5500eef9fdb1" formatted="false">"Prochaine étape"</string>
     <string name="l_550d1b5257dc" formatted="false">"Mises à jour d'auto-amélioration"</string>
     <string name="l_555a931574f3_many" formatted="false">"Tous les %s de jours"</string>
@@ -1712,6 +1718,7 @@
     <string name="l_ab22b8aef18e" formatted="false">"Vérifier d’abord"</string>
     <string name="l_ab23fbe6eeaf" formatted="false">"Tout marquer comme lu"</string>
     <string name="l_ab2e26dd8b88" formatted="false">"Plugins"</string>
+    <string name="l_ab2f3d277345" formatted="false">"Impossible de recharger cette page. La copie précédente reste affichée."</string>
     <string name="l_ab45ae5b415e" formatted="false">"Saisir le code"</string>
     <string name="l_ab5641bb2a70" formatted="false">"%s a fini de répondre."</string>
     <string name="l_ab76fcb41a8e" formatted="false">"Slug : %s"</string>
@@ -2349,6 +2356,7 @@
     <string name="l_ead19fb822ee" formatted="false">"Ultrarapide"</string>
     <string name="l_eafb556167bc" formatted="false">"Lecture à voix haute"</string>
     <string name="l_eb0c254ec917" formatted="false">"Cet hôte n’a pas sudo. Exécutez vous-même la commande d’installation sur l’hôte."</string>
+    <string name="l_eb20ab3bfc04" formatted="false">"Mettre à jour le plugin Conduit"</string>
     <string name="l_eb28210f7a63" formatted="false">"Un simple ws:// fonctionne pour les adresses du réseau domestique et de Tailscale. Un serveur sur Internet nécessite wss://."</string>
     <string name="l_eb5c5fd780b9" formatted="false">"Votre serveur vocal a répondu sans demander à Hermes. Vérifiez que son adresse de modèle et sa clé correspondent à Réglages &gt; Voix &gt; Local Live, puis redémarrez-le."</string>
     <string name="l_eb9a4bc1c0c1" formatted="false">"Date"</string>
