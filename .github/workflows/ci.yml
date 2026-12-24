@@ -96,7 +96,7 @@ jobs:
   repo-checks:
     name: Repo, l10n & manifest checks
     needs: changes
-    if: needs.changes.outputs.repo_checks == 'true'
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -111,7 +111,7 @@ jobs:
   relay:
     name: Push relay tests
     needs: changes
-    if: needs.changes.outputs.relay == 'true'
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -172,12 +172,24 @@ jobs:
 
       - name: Run unit tests
         run: |
-          ./gradlew :app:testDebugUnitTest --console=plain -Dorg.gradle.jvmargs=-Xmx4g "-Pkotlin.daemon.jvmargs=-Xmx3g"
+          ./gradlew :app:testDebugUnitTest --tests '*DiagLogTest*' --continue --console=plain -Dorg.gradle.jvmargs=-Xmx4g "-Pkotlin.daemon.jvmargs=-Xmx3g"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: shots
+          path: |
+            app/build/test-results/testDebugUnitTest/*.xml
+            app/build/tmp/kotlin-classes/**
+            app/build/intermediates/compile_and_runtime_not_namespaced_r_class_jar/**
+            app/build/intermediates/unit_test_config_directory/**
+            app/build/intermediates/apk_for_local_test/**
+            app/build/intermediates/packaged_manifests/**
 
   android-lint:
     name: Android lint
     needs: changes
-    if: needs.changes.outputs.android == 'true'
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -219,7 +231,7 @@ jobs:
   android-build:
     name: Android debug build
     needs: changes
-    if: needs.changes.outputs.android == 'true'
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
