@@ -142,11 +142,13 @@ class DiagnosticsScreenUiTest {
         ChatTrace.shared.log("moved 10 px")
         DiagLog.record("conn", "state=Open")
         rule.setContent { ConduitTheme { DiagnosticsScreen(onBack = {}) } }
-        rule.onNodeWithContentDescription("Clear").performClick()
+        rule.onNodeWithContentDescription("More").performClick()
+        rule.onNodeWithText("Clear").performClick()
         rule.onNodeWithText("Cancel").performClick()
         assertEquals(1, DiagLog.entries.value.size)
 
-        rule.onNodeWithContentDescription("Clear").performClick()
+        rule.onNodeWithContentDescription("More").performClick()
+        rule.onNodeWithText("Clear").performClick()
         rule.onNode(hasText("Clear") and hasAnyAncestor(isDialog())).performClick()
         waitForText("Diagnostics cleared.")
         assertTrue(DiagLog.entries.value.isEmpty() && ChatTrace.shared.isEmpty)

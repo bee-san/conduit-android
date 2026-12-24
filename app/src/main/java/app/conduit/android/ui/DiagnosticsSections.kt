@@ -47,7 +47,7 @@ internal fun GatewaySection(
     onRetry: () -> Unit,
 ) = InfoSection("Gateway") {
     MetricRow(
-        label = "Connection",
+        label = "Status",
         value = if (connected) tr("Connected") else tr("Disconnected"),
         dot = if (connected) ConduitColors.Success else ConduitColors.Destructive,
     )

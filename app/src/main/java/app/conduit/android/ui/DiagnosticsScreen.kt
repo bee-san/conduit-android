@@ -4,11 +4,13 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.items
@@ -16,8 +18,11 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,6 +36,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -50,6 +57,7 @@ import app.conduit.android.net.SocketState
 import app.conduit.android.ui.theme.ConduitCapsuleIconButton
 import app.conduit.android.ui.theme.ConduitColors
 import app.conduit.android.ui.theme.ConduitControlCapsule
+import app.conduit.android.ui.theme.ConduitDropdownMenu
 import app.conduit.android.ui.theme.ConduitHairlineDivider
 import app.conduit.android.ui.theme.ConduitSectionHeader
 import app.conduit.android.ui.theme.ConduitSettingsCard
@@ -72,6 +80,7 @@ fun DiagnosticsScreen(onBack: () -> Unit, connection: ConduitConnection? = null)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var confirmClear by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
     var gateway by remember { mutableStateOf<GatewayDiagnostics?>(null) }
     var gatewayReads by remember { mutableIntStateOf(0) }
     var gatewayLoading by remember { mutableStateOf(false) }
@@ -165,29 +174,28 @@ fun DiagnosticsScreen(onBack: () -> Unit, connection: ConduitConnection? = null)
         actions = {
             ConduitControlCapsule {
                 ConduitCapsuleIconButton(
-                    icon = Icons.Rounded.ContentCopy,
-                    contentDescription = tr("Copy"),
-                    onClick = {
-                        val copied = copyText(context, DiagLog.snapshotText(context))
-                        report(if (copied) tr("Diagnostics copied to clipboard.") else tr("Couldn't copy diagnostics."), copied)
-                    },
-                )
-                ConduitCapsuleIconButton(
-                    icon = Icons.Rounded.Save,
-                    contentDescription = tr("Save to file"),
-                    onClick = { savePicker.launch("conduit-diagnostics.txt") },
-                )
-                ConduitCapsuleIconButton(
                     icon = Icons.Rounded.Share,
                     contentDescription = tr("Share"),
                     onClick = { share("conduit-diagnostics.txt") { DiagLog.snapshotText(context) } },
                 )
-                ConduitCapsuleIconButton(
-                    icon = Icons.Rounded.DeleteOutline,
-                    contentDescription = tr("Clear"),
-                    tint = ConduitColors.Destructive,
-                    onClick = { confirmClear = true },
-                )
+                Box {
+                    ConduitCapsuleIconButton(Icons.Rounded.MoreVert, tr("More"), onClick = { menuOpen = true })
+                    ConduitDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        MenuItem(Icons.Rounded.ContentCopy, tr("Copy")) {
+                            menuOpen = false
+                            val copied = copyText(context, DiagLog.snapshotText(context))
+                            report(if (copied) tr("Diagnostics copied to clipboard.") else tr("Couldn't copy diagnostics."), copied)
+                        }
+                        MenuItem(Icons.Rounded.Save, tr("Save to file")) {
+                            menuOpen = false
+                            savePicker.launch("conduit-diagnostics.txt")
+                        }
+                        MenuItem(Icons.Rounded.DeleteOutline, tr("Clear"), ConduitColors.Destructive) {
+                            menuOpen = false
+                            confirmClear = true
+                        }
+                    }
+                }
             }
         },
     ) {
@@ -312,6 +320,13 @@ fun DiagnosticsScreen(onBack: () -> Unit, connection: ConduitConnection? = null)
         }
     }
 }
+
+@Composable
+private fun MenuItem(icon: ImageVector, label: String, color: Color = ConduitColors.TextPrimary, onClick: () -> Unit) = DropdownMenuItem(
+    text = { Text(label, color = color) },
+    leadingIcon = { Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(18.dp)) },
+    onClick = onClick,
+)
 
 @Composable
 private fun EntryRow(entry: DiagEntry) {

@@ -1918,9 +1918,10 @@ prerelease.
 
 **Settings > About > Diagnostics & logs** (also reachable while signed out under
 **Need help connecting?** on the sign-in screen) helps with troubleshooting
-without ADB. Its top buttons **Copy**, **Save to file** and **Share** take the
-app's events and the last connection's steps; **Clear** deletes everything the
-page keeps on the phone. Nothing leaves the phone by itself.
+without ADB. **Share** at the top, and **Copy** and **Save to file** in the menu
+next to it, take the app's events and the last connection's steps; **Clear** in
+the same menu deletes everything the page keeps on the phone. Nothing leaves the
+phone by itself.
 
 - **Gateway.** Whether Conduit is connected, and the gateway's state, version
   and process, with **Refresh**, or **Retry connection** while disconnected.

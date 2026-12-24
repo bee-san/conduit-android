@@ -2555,9 +2555,6 @@ class ChatViewModelTest {
 
             // Re-checked inbox.list, saw still running: blocked send and kept composer draft.
             assertEquals(callsBeforeSend + 1, conn.inboxListCalls.size)
-            vm.sendComposer()
-            advanceUntilIdle()
-            assertEquals("Not sent: the scheduled run isn't over", DiagTraces.send.timeline!!.steps.last().label)
             assertTrue(conn.sendCalls.isEmpty())
             assertEquals("Follow up", vm.composer.value)
             assertEquals(
@@ -2573,6 +2570,21 @@ class ChatViewModelTest {
             assertEquals(callsBeforeSend + 2, conn.inboxListCalls.size)
             assertEquals(listOf(live to "Follow up"), conn.sendCalls)
             assertEquals("", vm.composer.value)
+
+            // The Send tap's trace names the check, and what it came to.
+            conn.inboxListResult = HermesInboxListResponse(listOf(runningItem), unreadCount = 1)
+            inboxStore.refresh()
+            vm.onComposerChange("One more")
+            vm.sendComposer()
+            advanceUntilIdle()
+            assertEquals("Not sent: the scheduled run isn't over", DiagTraces.send.timeline!!.steps.last().label)
+            conn.inboxListResult = HermesInboxListResponse(listOf(runningItem.copy(running = false)), unreadCount = 1)
+            vm.sendComposer()
+            advanceUntilIdle()
+            assertEquals(
+                listOf("Send tapped: text", "Asks whether the scheduled run is over", "Hermes took it"),
+                DiagTraces.send.timeline!!.steps.map { it.label.substringBefore(" (") },
+            )
         } finally {
             storeScope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
         }
