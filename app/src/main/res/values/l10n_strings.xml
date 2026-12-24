@@ -738,13 +738,13 @@
     <string name="l_35f49dcfbfb2" formatted="false">"Sent"</string>
     <string name="l_3606d0275a9e" formatted="false">"Hermes wants to add a reminder"</string>
     <string name="l_361c09862c2d" formatted="false">"Full-screen lock-screen alerts"</string>
+    <string name="l_364519ea990b" formatted="false">"Saved places"</string>
     <string name="l_364d8cd5f326" formatted="false">"Font style"</string>
     <string name="l_364e701f18f5" formatted="false">"New Chat"</string>
     <string name="l_3653a4fc5c9a" formatted="false">"Updates available: %s"</string>
     <string name="l_368940f8731a" formatted="false">"What this room is for, in one line"</string>
     <string name="l_36902b6e0f20" formatted="false">"After thumbs up"</string>
     <string name="l_36b7ef64b255" formatted="false">"A call rang instead"</string>
-    <string name="l_36c22cd09cda" formatted="false">"Saved places (%s/%s)"</string>
     <string name="l_36c7e588c385" formatted="false">"Auto-archive stale chats"</string>
     <string name="l_36c88e57ae24" formatted="false">"Pick at least one day."</string>
     <string name="l_36d1a06ea087" formatted="false">"Inventories"</string>
@@ -2696,7 +2696,6 @@
     <string name="l_c9fb5fc4bc91" formatted="false">"Hide Keyboard"</string>
     <string name="l_ca04227ac3bf" formatted="false">"What a helper model read while the work ran."</string>
     <string name="l_ca07079c8bbb" formatted="false">"Copy Command"</string>
-    <string name="l_ca09c54bff74" formatted="false">"Capabilities"</string>
     <string name="l_ca2414298ccb" formatted="false">"Levels of delegate agents that can start their own. 1 means delegates can't."</string>
     <string name="l_ca4a7357765b" formatted="false">"Voice needs attention"</string>
     <string name="l_ca7dec8eec42" formatted="false">"Pulse noticed something"</string>

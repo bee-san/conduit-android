@@ -541,6 +541,7 @@
     <string name="l_35d83eb13d42" formatted="false">"Windows PC나 Mac의 Conduit에 아무것도 입력하지 않고 로그인하세요. 그쪽에서 Conduit을 열고 “iPhone과 페어링”을 선택한 뒤 표시되는 코드를 스캔하세요."</string>
     <string name="l_35f49dcfbfb2" formatted="false">"보냄"</string>
     <string name="l_3606d0275a9e" formatted="false">"Hermes가 미리 알림을 추가하려고 해요"</string>
+    <string name="l_364519ea990b" formatted="false">"저장된 장소"</string>
     <string name="l_364e701f18f5" formatted="false">"새 채팅"</string>
     <string name="l_3653a4fc5c9a" formatted="false">"업데이트 가능: %s"</string>
     <string name="l_368940f8731a" formatted="false">"이 방의 용도를 한 줄로"</string>

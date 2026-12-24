@@ -112,25 +112,31 @@ internal class SettingsSearch(results: List<SettingsSearchResult>) {
         /** Everything the pages in [pageTitles] hold (each with its row's title on Settings home), as this Hermes' [schema] has them. */
         fun settings(pageTitles: Map<SettingsPage, String>, schema: ProfileConfigSchema): List<SettingsSearchResult> =
             pageTitles.flatMap { (page, title) ->
-                settingsSearchCards.filter { it.page == page }.flatMap { cardResults(it, title) } +
+                val cards = settingsSearchCards.filter { it.page == page }
+                val rows = cards.flatMap { it.rows }
+                cards.flatMap { card -> cardResults(card, title, repeated = card.rows.filter { row -> rows.count { it == row } > 1 }) } +
                     page.profile?.let { fieldResults(page, it, title, schema) }.orEmpty()
             }
 
-        private fun cardResults(card: SettingsSearchCard, pageTitle: String): List<SettingsSearchResult> {
+        /** A row in [repeated] has a namesake in another card, so it lands on its card. */
+        private fun cardResults(card: SettingsSearchCard, pageTitle: String, repeated: List<String>): List<SettingsSearchResult> {
             val title = card.title?.let { tr(it) }
             val around = listOfNotNull(pageTitle, card.within?.let { tr(it) })
             val fallbacks = listOfNotNull(title, card.within?.let { tr(it) }, pageFallbacks[card.page]?.let { tr(it) })
             val heading = title?.let { SettingsSearchResult(card.page, it, around, fallbacks, choices(card.title)) }
-            return listOfNotNull(heading) + card.rows.map { tr(it) }.filter { it != title }.map { row ->
-                SettingsSearchResult(card.page, row, around + listOfNotNull(title), listOf(row) + fallbacks)
+            return listOfNotNull(heading) + card.rows.filter { tr(it) != title }.map { row ->
+                SettingsSearchResult(card.page, tr(row), around + listOfNotNull(title), listOfNotNull(tr(row).takeIf { row !in repeated }) + fallbacks)
             }
         }
 
-        /** What a card's picker offers. */
+        /** What a card's picker offers, and rows whose names the index can't read. */
         private fun choices(title: String): List<String> = when (title) {
             "Theme" -> ThemePreference.entries.map { it.title }
             "Avatar shape" -> BotFaceStyle.entries.map { it.title }
             "Voice mode" -> VoiceMode.entries.map { tr(it.title) }
+            "Release channel" -> listOf(tr("Stable"), tr("Pre-release"))
+            "Calls from Hermes" -> listOf(tr("Calls per hour: %s"), tr("Calls per day: %s"))
+            "What to share" -> HealthSettingsText.shown.flatMap { listOf(HealthSettingsText.title(it), HealthSettingsText.detail(it)) }
             else -> emptyList()
         }
 

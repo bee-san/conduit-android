@@ -705,13 +705,13 @@
     <string name="l_35f49dcfbfb2" formatted="false">"已发送"</string>
     <string name="l_3606d0275a9e" formatted="false">"Hermes 想添加一个提醒事项"</string>
     <string name="l_361c09862c2d" formatted="false">"全屏锁屏提醒"</string>
+    <string name="l_364519ea990b" formatted="false">"已保存的地点"</string>
     <string name="l_364d8cd5f326" formatted="false">"字体样式"</string>
     <string name="l_364e701f18f5" formatted="false">"新聊天"</string>
     <string name="l_3653a4fc5c9a" formatted="false">"可更新：%s"</string>
     <string name="l_368940f8731a" formatted="false">"用一句话说明这个房间的用途"</string>
     <string name="l_36902b6e0f20" formatted="false">"因为好评"</string>
     <string name="l_36b7ef64b255" formatted="false">"改为来电提醒"</string>
-    <string name="l_36c22cd09cda" formatted="false">"已保存的地点（%s/%s）"</string>
     <string name="l_36c7e588c385" formatted="false">"自动归档闲置聊天"</string>
     <string name="l_36c88e57ae24" formatted="false">"请至少选择一天。"</string>
     <string name="l_36d1a06ea087" formatted="false">"清单"</string>
@@ -2600,7 +2600,6 @@
     <string name="l_c9fb5fc4bc91" formatted="false">"隐藏键盘"</string>
     <string name="l_ca04227ac3bf" formatted="false">"工作进行期间辅助模型读到的内容。"</string>
     <string name="l_ca07079c8bbb" formatted="false">"复制命令"</string>
-    <string name="l_ca09c54bff74" formatted="false">"功能"</string>
     <string name="l_ca2414298ccb" formatted="false">"可以再启动委派代理的层数。1 表示委派代理不能再启动。"</string>
     <string name="l_ca4a7357765b" formatted="false">"语音需要关注"</string>
     <string name="l_ca7dec8eec42" formatted="false">"Pulse 注意到一件事"</string>

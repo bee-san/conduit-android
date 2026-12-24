@@ -45,6 +45,7 @@ internal val settingsSearchCards: List<SettingsSearchCard> = listOf(
     SettingsSearchCard(SettingsPage.HEALTH, "Other profiles", rows = listOf("Other profiles")),
     SettingsSearchCard(SettingsPage.LOCATION, "While I'm talking to Hermes", rows = listOf("While I'm talking to Hermes")),
     SettingsSearchCard(SettingsPage.LOCATION, "In the background", rows = listOf("In the background")),
+    SettingsSearchCard(SettingsPage.LOCATION, "Saved places"),
     SettingsSearchCard(SettingsPage.LOCATION, "Pause"),
     SettingsSearchCard(SettingsPage.LOCATION, "History on the host"),
     SettingsSearchCard(SettingsPage.LOCATION, "Other profiles", rows = listOf("Other profiles")),

@@ -106,7 +106,7 @@ private enum class CapabilityTab(
 
 /**
  * Capabilities hub screen:
- * `ConduitTopBar("Capabilities")`, frosted search bar with cross-tab match count pills,
+ * `ConduitTopBar("Skills & tools")`, frosted search bar with cross-tab match count pills,
  * 4-tab glass bar (`Skills` / `Tools` / `Connectors` / `Plugins` with exact `Icons.Rounded.*`),
  * `ConduitSettingsCard` rows with `SettingsStatusPill` badges, and `SkillHubScreen` entry.
  */

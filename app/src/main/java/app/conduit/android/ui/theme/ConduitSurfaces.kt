@@ -642,7 +642,7 @@ fun ConduitSearchField(query: String, onQuery: (String) -> Unit, placeholder: St
                 cursorBrush = SolidColor(ConduitColors.Accent),
                 keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
-                modifier = Modifier.weight(1f).semantics { contentDescription = placeholder },
+                modifier = Modifier.weight(1f).semantics { if (query.isEmpty()) contentDescription = placeholder },
                 decorationBox = { field ->
                     Box(Modifier.padding(vertical = 14.dp)) {
                         if (query.isEmpty()) {

@@ -68,6 +68,18 @@ class SettingsSearchTest {
         assertTrue("Digital assistant" in lock.titles)
     }
 
+    @Test fun `a row two cards have lands on its own card`() {
+        val speaks = settings(SettingsPage.VOICE to "Voice").filter { it.label == "Speaks with" }
+        assertEquals(listOf("Classic", "Read Aloud"), speaks.map { it.titles.first() })
+    }
+
+    @Test fun `rows the index can't read are found by their card`() {
+        val found = { page: SettingsPage, query: String -> SettingsSearch(settings(page to "Page")).search(query).map { it.label } }
+        assertEquals(listOf("What to share"), found(SettingsPage.HEALTH, "sleep"))
+        assertEquals(listOf("Calls from Hermes"), found(SettingsPage.CALLS, "calls per day"))
+        assertEquals(listOf("Saved places"), found(SettingsPage.LOCATION, "saved places"))
+    }
+
     @Test fun `a card is found by the choices its picker offers`() {
         val found = SettingsSearch(settings(SettingsPage.APPEARANCE to "Appearance")).search("dark")
         assertEquals("Theme", found.single().label)

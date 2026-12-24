@@ -541,6 +541,7 @@
     <string name="l_35d83eb13d42" formatted="false">"Windows PC や Mac の Conduit に、何も入力せずにサインインできます。そちらで Conduit を開き、「iPhone とペアリング」を選んで、表示されたコードをスキャンしてください。"</string>
     <string name="l_35f49dcfbfb2" formatted="false">"送信済み"</string>
     <string name="l_3606d0275a9e" formatted="false">"Hermesがリマインダーの追加を求めています"</string>
+    <string name="l_364519ea990b" formatted="false">"保存した場所"</string>
     <string name="l_364e701f18f5" formatted="false">"新規チャット"</string>
     <string name="l_3653a4fc5c9a" formatted="false">"アップデートあり: %s"</string>
     <string name="l_368940f8731a" formatted="false">"このルームの目的を一行で"</string>

@@ -56,7 +56,8 @@ class SettingsLanding(val titles: List<String>) {
 
     /**
      * Looks for the setting on the page behind [list]. A page that asks Hermes first may draw its
-     * rows a moment later, so a fallback is taken only once the setting had time to arrive.
+     * rows a moment later, so a fallback is taken only once the setting had time to arrive, and
+     * left for the setting if that comes after all.
      */
     internal suspend fun land(list: LazyListState) {
         // Once: reloading the page doesn't land again.
@@ -67,12 +68,23 @@ class SettingsLanding(val titles: List<String>) {
         repeat(LOOKS) { look ->
             // A row that just left the page stays in [drawn] until the next frame.
             withFrameNanos {}
-            // The person has scrolled meanwhile: leave the page where they want it.
-            if (list.canScrollBackward) return
-            target = list.show(if (look < LOOKS_FOR_SETTING) titles.take(1) else titles)
-            if (target != null) return
+            if (target == null) {
+                // The person has scrolled meanwhile: leave the page where they want it.
+                if (list.canScrollBackward) return
+                target = list.show(if (look < LOOKS_FOR_SETTING) titles.take(1) else titles)
+            } else if (titles.first() in drawn) {
+                claimed = false
+                target = titles.first()
+            }
+            if (target == titles.first()) return
             delay(LOOK_INTERVAL_MS)
         }
+    }
+
+    /** While the page behind [list] loads: a person who scrolls it isn't taken away from there. */
+    internal suspend fun yieldToScroll(list: LazyListState) {
+        snapshotFlow { list.isScrollInProgress }.first { it }
+        looked = true
     }
 
     /**

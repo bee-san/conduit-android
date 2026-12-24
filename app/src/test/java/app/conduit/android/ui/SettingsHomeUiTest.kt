@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertCountEquals
@@ -33,7 +34,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import app.conduit.android.data.AppStrings
 import app.conduit.android.ui.theme.ConduitSectionHeader
@@ -185,6 +188,53 @@ class SettingsHomeUiTest {
         compose.onNode(hasText("Late")).assertIsDisplayed().assertIsFocused()
     }
 
+    @Test fun `the setting is landed on although its card came first`() {
+        var loaded by mutableStateOf(false)
+        compose.mainClock.autoAdvance = false
+        showPage("Late", "Card") {
+            item {
+                ConduitSectionHeader(title = "Card")
+                if (loaded) { Spacer(Modifier.height(900.dp)); SettingsToggleRow(title = "Late", checked = false, onCheckedChange = {}) }
+            }
+        }
+        compose.mainClock.advanceTimeBy(1_800)
+        compose.onNodeWithText("Card").assertIsFocused()
+        compose.runOnUiThread { loaded = true; Snapshot.sendApplyNotifications() }
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.onNode(hasText("Late")).assertIsDisplayed().assertIsFocused()
+    }
+
+    @Test fun `a person who scrolls while the page loads stays there`() {
+        var loading by mutableStateOf(true)
+        SettingsLanding.request(listOf("a"))
+        compose.setContent {
+            ConduitTheme {
+                SettingsSubpageScaffold(title = "Page", onBack = {}, loading = loading) { card("First", "a"); card("Second", "b"); card("Third", "c") }
+            }
+        }
+        compose.onNode(hasScrollToNodeAction()).performTouchInput { swipeUp() }
+        compose.waitForIdle()
+        compose.runOnUiThread { loading = false }
+        compose.waitForIdle()
+        compose.onNodeWithText("First").assertDoesNotExist()
+    }
+
+    @Test fun `Back comes back to where the results were`() {
+        showSettings()
+        field.performTextInput("model")
+        val list = compose.onNode(hasScrollToNodeAction())
+        list.performTouchInput { swipeUp() }
+        compose.waitForIdle()
+        val top = { list.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value() }
+        val before = top()
+        assertTrue(before > 0f)
+        compose.runOnUiThread { page = SettingsPage.APPEARANCE }
+        compose.waitForIdle()
+        compose.runOnUiThread { page = null }
+        compose.waitForIdle()
+        assertEquals(before, top(), 1f)
+    }
+
     @Test fun `what a page loads above the setting doesn't push it off the screen`() {
         var loading by mutableStateOf(true)
         var arrived by mutableStateOf(false)
@@ -204,12 +254,11 @@ class SettingsHomeUiTest {
         compose.onNode(hasText("Mine")).assertIsDisplayed().assertIsFocused()
 
         // Reloading leaves the page where it is.
-        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("First"))
         compose.runOnUiThread { loading = true }
         compose.waitForIdle()
         compose.runOnUiThread { loading = false }
         compose.waitForIdle()
-        compose.onNodeWithText("First").assertIsDisplayed()
+        compose.onNode(hasText("Mine")).assertIsDisplayed()
     }
 
     @Test fun `a page opened from its own row stays as it opens`() {

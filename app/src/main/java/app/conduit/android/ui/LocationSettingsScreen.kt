@@ -452,7 +452,8 @@ fun LocationSettingsScreen(onBack: () -> Unit) {
         // Saved places (kind circles, Private pill, inline radius slider)
         item(key = "loc-places") {
             LocationSectionCard(
-                title = trf("Saved places (%s/%s)", config.places.size, LocationSavedPlace.MAX_COUNT),
+                title = tr("Saved places"),
+                count = "${config.places.size}/${LocationSavedPlace.MAX_COUNT}",
                 icon = Icons.Rounded.LocationOn,
                 tint = ConduitColors.Accent,
             ) {
@@ -741,6 +742,7 @@ private fun LocationSectionCard(
     title: String,
     icon: ImageVector,
     tint: Color,
+    count: String? = null,
     content: @Composable () -> Unit,
 ) {
     ConduitSettingsCard(modifier = Modifier.fillMaxWidth()) {
@@ -767,6 +769,7 @@ private fun LocationSectionCard(
                     color = ConduitColors.TextPrimary,
                     modifier = Modifier.semantics { heading() },
                 )
+                if (count != null) Text(count, style = MaterialTheme.typography.bodySmall, color = ConduitColors.TextSecondary)
             }
             content()
         }

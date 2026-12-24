@@ -445,7 +445,7 @@ fun SettingsSubpageScaffold(
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val bottomClearance = maxOf(SettingsBottomClearance, bottomChrome + 24.dp, navBarBottom + 32.dp)
     val landing = remember { SettingsLanding.take() }
-    LaunchedEffect(landing, loading) { if (!loading) landing?.land(listState) }
+    LaunchedEffect(landing, loading) { if (loading) landing?.yieldToScroll(listState) else landing?.land(listState) }
 
     ConduitBackdrop(
         modifier = modifier,

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -18,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Chat
@@ -69,6 +69,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -185,10 +186,9 @@ internal fun SettingsTab(
                     placeholder = tr("Search settings"),
                     modifier = Modifier.padding(horizontal = ConduitSpacing.ScreenHorizontal, vertical = 4.dp),
                 )
-                // The groups keep their place while the results show.
+                // The groups keep their place while the results show, which start at the top for each search.
                 val homeList = rememberLazyListState()
-                val resultList = rememberLazyListState()
-                LaunchedEffect(query) { resultList.scrollToItem(0) }
+                val resultList = rememberSaveable(query, saver = LazyListState.Saver) { LazyListState() }
                 LazyColumn(
                     state = if (searching) resultList else homeList,
                     modifier = Modifier.weight(1f).fillMaxWidth().conduitSoftEdgeFade(top = 10.dp, bottom = 32.dp),
@@ -312,6 +312,7 @@ private fun SettingsResultRow(result: SettingsSearchResult, onClick: () -> Unit)
                 text = result.place.joinToString(" › "),
                 style = MaterialTheme.typography.bodySmall,
                 color = ConduitColors.TextSecondary,
+                modifier = Modifier.semantics { contentDescription = result.place.joinToString() },
             )
         }
         Icon(

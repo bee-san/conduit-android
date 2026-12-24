@@ -20,7 +20,6 @@ import app.conduit.android.data.tr
 import app.conduit.android.net.runCatchingDashboard
 import app.conduit.android.proto.BotProfile
 import app.conduit.android.ui.theme.*
-import app.conduit.android.ui.theme.SettingsRowTitle
 
 /** Settings > Voice > Digital assistant. */
 @Composable

@@ -2195,7 +2195,7 @@ private fun V2ChatsTopBar(
                             onClick = { overflowMenuOpen = false; onProjects() },
                         )
                         DropdownMenuItem(
-                            text = { Text(tr("Capabilities")) },
+                            text = { Text(tr("Skills & tools")) },
                             leadingIcon = { Icon(Icons.Rounded.Hub, contentDescription = null, modifier = Modifier.size(18.dp)) },
                             onClick = { overflowMenuOpen = false; onOpenCapabilities() },
                         )
