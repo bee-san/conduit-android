@@ -12,13 +12,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** One explicit, already-redacted app event kept for Settings > Diagnostics. */
+/** One explicit, already-redacted app event kept for Settings > Diagnostics & logs. */
 data class DiagEntry(val at: Long, val tag: String, val message: String)
 
 /** Host-turn read-outs for the active (or most recently opened) chat. */
 data class DiagChatStatus(val hostRunning: Boolean? = null, val lastHostEventAt: Long? = null)
 
-/** Direct Connection watcher read-outs for Settings > Diagnostics. */
+/** Direct Connection watcher read-outs for Settings > Diagnostics & logs. */
 data class DiagDirectPushStatus(
     val armed: Boolean = false,
     val lastSweepAt: Long? = null,
@@ -28,7 +28,7 @@ data class DiagDirectPushStatus(
 )
 
 /**
- * Ring buffer of explicit, redacted app events (Settings > Diagnostics).
+ * Ring buffer of explicit, redacted app events (Settings > Diagnostics & logs).
  * An allow-list of events, never a mirror of Logcat: every message goes
  * through [redact] before it is stored.
  */

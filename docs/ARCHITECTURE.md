@@ -96,7 +96,14 @@ build and tooling, and [`relay/README.md`](../relay/README.md) for the push rela
   came from, and `HiddenChatSources` keeps the ones the list leaves out per dashboard and profile, in step with the profile's
   `conduit-prefs` on the host through `BotOrderSync`; `DiagLog` (`data/DiagLog.kt`) keeps the
   in-memory 500-entry allow-listed diagnostics ring, per-chat host-turn read-outs (`hostRunning`, `lastHostEventAt`), redactor, and
-  crash persistence across restarts (`filesDir/diagnostics/last-crash.log`); `CredentialStore`/`DashboardRegistry`
+  crash persistence across restarts (`filesDir/diagnostics/last-crash.log`); `DiagTraces` (`data/DiagTraces.kt`) holds the step
+  timelines Diagnostics & logs shows: `ConnectionTrace`, which `Connection` and `RpcSocket` report to (the 20 newest are written to
+  `diagnostics/connections.json` when the app leaves the screen), and the last call, live call, reading and Send in memory. Their
+  lines are fixed English words, so an error goes through `traceReason`, never its message. `DeviceReports` lists crashes
+  (`diagnostics/crashes`, written by `DiagLog`'s crash handler) with Android's `ApplicationExitInfo` for freezes and native crashes
+  (Android 11+); `ChatTrace` is the open chat's recorder, fed by `ui/ChatWatch.kt` and by `StallWatchdog`, a thread that runs while
+  the app is on screen and notices a main thread away for 2 s (`diagnostics/chat-traces`, five files); `GatewayDiagnostics` reads
+  `/api/status`, `/api/messaging/platforms` and `/api/logs`; `CredentialStore`/`DashboardRegistry`
   keep encrypted saved sign-ins for multiple dashboards; `AppLock` (`data/AppLock.kt`) is the one-unlock-per-launch biometric gate a saved sign-in
   can require. Feature APIs/stores sit beside `Connection` and are reached through it or through `ConduitApp` wiring: Kanban
   (`KanbanApi`, `KanbanBoardAdmin`, `KanbanComposer`), Cron (`CronApi`, `CronBlueprint`, `CronPins`), Pulse (`PulseApi`), Groups/rooms
@@ -330,7 +337,7 @@ The transport in between sees routing fields only.
   persisted per-dashboard, per-profile cursor, then the newest 20 unread (and critical ones past a full page) and the feeds' settings
   only when something new was filed. `DirectPollMemory` keeps the relay and Direct Connection from both announcing a report.
   A `feed.report` tap carries ids (`FeedReportTap`); `ui/FeedTapRouting.kt` resolves the dashboard before the report opens.
-  Full sweep summaries (armed, profiles polled, last sweep time, result, and redacted error) report to `DiagLog` for Diagnostics.
+  Full sweep summaries (armed, profiles polled, last sweep time, result, and redacted error) report to `DiagLog` for Diagnostics & logs.
 - **Encrypted chat outbox (`data/ChatOutbox.kt`, `data/OutboxDrainController.kt`, `push/OutboxDrainJobService.kt`, `push/OutboxRetryReceiver.kt`)**:
   `HeldSends` persists waiting messages synchronously via checked `SharedPreferences.Editor.commit()` in `AndroidOutboxStorage`
   (`SharingStorage("conduit_chat_outbox")`, rolling back in-memory mutations if disk persistence fails — except revocation via

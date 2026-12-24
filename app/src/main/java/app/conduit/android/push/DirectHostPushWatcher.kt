@@ -236,7 +236,7 @@ class DirectHostPushWatcher(
     private val onNewFeedReports: () -> Unit = {},
     /** Refreshes host plugin capabilities when unknown (e.g. cold background wake for `dashboard-profiles`). */
     private val ensureCapabilities: (suspend () -> Unit)? = null,
-    /** Receives redacted summary telemetry after each full sweep for Settings > Diagnostics. */
+    /** Receives redacted summary telemetry after each full sweep for Settings > Diagnostics & logs. */
     private val onSweepStatus: ((profiles: List<String>, dispatched: Int, anySuccess: Boolean, lastError: String?) -> Unit)? = null,
 ) {
     private val pollMutex = Mutex()

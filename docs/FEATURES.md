@@ -1914,12 +1914,38 @@ prerelease.
   toggle otherwise defaults to on. When the policy defers, the update
   still shows as available, with the reason named.
 
-## Diagnostics
+## Diagnostics & logs
 
-**Settings > About > Diagnostics** (also reachable while signed out under
-**Need help connecting?** on the sign-in screen) shows a 500-entry redacted
-event log for troubleshooting without ADB, with **Copy**, **Save to file**,
-**Share**, and **Clear**.
+**Settings > About > Diagnostics & logs** (also reachable while signed out under
+**Need help connecting?** on the sign-in screen) helps with troubleshooting
+without ADB. Its top buttons **Copy**, **Save to file** and **Share** take the
+app's events and the last connection's steps; **Clear** deletes everything the
+page keeps on the phone. Nothing leaves the phone by itself.
+
+- **Gateway.** Whether Conduit is connected, and the gateway's state, version
+  and process, with **Refresh**, or **Retry connection** while disconnected.
+  Further down are the configured **Connectors** with their errors and the
+  last 80 gateway log lines, both redacted like the events below. The gateway's
+  logs are shown only, and are in none of the shared files.
+- **Last connection.** Where the last start, return to the app, sign-in or
+  reconnect spent its time, the up to 20 connections before it, and the drops
+  since Conduit opened. Below that come the steps of the last call from Hermes,
+  live voice call, Read Aloud reading and Send tap. The lines are fixed English
+  words, counts, codes and times: never an address, an id, a title or what was
+  said. **Copy** also takes the earlier connections' steps.
+- **Device reports.** When Conduit crashes or freezes, it keeps where the code
+  stopped: exception names and stack frames, without the exception's message.
+  Freezes and native crashes come from Android's own record of why the app
+  ended, which exists from Android 11 on. The next time Conduit opens signed
+  in, a card offers **Share** or **Not now**, once per report and for seven
+  days. **Share** opens Android's share sheet with a text file.
+- **Chat traces.** Conduit notes how the open chat scrolls and lays out: row
+  numbers, sizes and times, never message text. When a chat jumps, freezes,
+  keeps moving by itself or shows none of its messages, it saves the last
+  2,000 lines, at most once a minute per kind, and keeps the five newest.
+  **Share chat traces** sends those and what the recorder holds now.
+
+The app's own events come last, in a 500-entry redacted log:
 
 - **Allow-list with redaction.** Only six explicit event sources are recorded:
   connection state transitions, host turn-running state changes, Direct
@@ -1933,7 +1959,7 @@ event log for troubleshooting without ADB, with **Copy**, **Save to file**,
   reports running** (`yes` / `no` / `unknown`), **Last host event**, and
   Direct Connection state (**armed**, **profiles polled**, **last sweep**,
   **last poll result**, and **last error** when present), updated without
-  flooding the ring buffer. All read-outs are included in the exported snapshot.
+  flooding the ring buffer. All read-outs are included in the exported text.
 - **Crash persistence.** The in-memory ring clears on process restart, except
   that an uncaught crash is written redacted to app-private storage before
   delegating to the system handler and loaded back on the next launch until

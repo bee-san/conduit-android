@@ -1,6 +1,6 @@
 # Conduit for Android: Privacy Policy
 
-*DRAFT, last updated: 2026-12-23. Publisher action required before publishing: review this draft. This is not legal advice, and it is not final until that review is done.*
+*DRAFT, last updated: 2026-12-24. Publisher action required before publishing: review this draft. This is not legal advice, and it is not final until that review is done.*
 
 Conduit for Android ("the app") is an independent, open-source client for a
 Hermes server that **you** run or have access to. It is not affiliated with or
@@ -46,6 +46,14 @@ are stored encrypted too, but signing out keeps them: they are deleted when
 you remove the dashboard, unless another saved dashboard is on the same server.
 **Chat categories**, their names and which chats are in them, also stay on the
 phone after you sign out and are deleted when you remove the dashboard.
+
+For troubleshooting, the app also keeps a log of its own events, how long its
+last connections, calls and sends took, where the code stopped when it crashed
+or froze, and how the open chat scrolled. These hold no message text, address or
+password. They stay on the phone, also after you sign out, until you copy, save
+or share them yourself in **Settings > About > Diagnostics & logs**, whose
+**Clear** deletes them. (Android keeps its own record of an app's freezes and
+native crashes; after **Clear** the app no longer shows the earlier ones.)
 
 ## Notifications
 
