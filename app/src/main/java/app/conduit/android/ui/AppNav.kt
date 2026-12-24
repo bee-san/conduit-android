@@ -43,6 +43,7 @@ import app.conduit.android.computer.ComputerLinkBus
 import app.conduit.android.computer.ComputerMailbox
 import app.conduit.android.computer.ComputerPairing
 import app.conduit.android.computer.DesktopOffer
+import app.conduit.android.data.DeviceReports
 import app.conduit.android.data.DiagTraces
 import app.conduit.android.launch.BotLinkBus
 import app.conduit.android.launch.AgentWidgetOpenBus
@@ -1573,7 +1574,7 @@ fun AppNav(
         }
         if (signedInRoute) {
             Column(modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding()) {
-                CrashReportOverlay(app.deviceReports)
+                CrashReportOverlay(remember { DeviceReports(app) })
                 PhoneChangeOverlay(controller = app.phoneSyncController)
                 AgentSettingsOverlay(app.agentSettings)
             }

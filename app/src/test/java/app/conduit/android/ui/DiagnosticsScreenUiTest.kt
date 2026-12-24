@@ -2,6 +2,7 @@ package app.conduit.android.ui
 
 import android.app.Application
 import android.content.ClipboardManager
+import android.content.Intent
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -166,6 +167,21 @@ class DiagnosticsScreenUiTest {
         assertTrue(reports.unasked().isEmpty())
         assertEquals(1, reports.load().size)
         assertNull("nothing was shared", shadowOf(app).nextStartedActivity)
+    }
+
+    @Test
+    fun `Share hands the report to Android's share sheet and the card is done`() {
+        crash()
+        val reports = DeviceReports(app)
+        rule.setContent { ConduitTheme { CrashReportOverlay(reports) } }
+        waitForText("Conduit closed unexpectedly last time")
+        rule.onNodeWithText("Share").performClick()
+        rule.waitUntil(10_000) { shadowOf(android.os.Looper.getMainLooper()).idle(); reports.unasked().isEmpty() }
+        assertEquals(Intent.ACTION_CHOOSER, shadowOf(app).nextStartedActivity.action)
+        val shared = File(app.cacheDir, "diagnostics/$DEVICE_REPORTS_FILE").readText()
+        assertTrue(shared, "Crash, 0.3.1 (44)" in shared && "java.lang.IllegalStateException" in shared && "words" !in shared)
+        rule.onNodeWithText("Not now").assertDoesNotExist()
+        assertEquals("the report stays in the list", 1, reports.load().size)
     }
 
     @Test

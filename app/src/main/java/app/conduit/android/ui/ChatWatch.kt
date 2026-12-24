@@ -34,14 +34,18 @@ internal class ChatWatch(
 ) {
     private var last: TranscriptLayout? = null
     private var explainedAt = 0L
+    private var lastCommand: String? = null
     private val moves = ArrayDeque<Long>()
     private var blankChecks = 0
 
     /** Conduit itself moves the chat: a jump button, or the newest row kept in view. */
     fun command(what: String) {
-        trace.log("command: $what")
+        if (what != lastCommand || !explained) trace.log("command: $what")
+        lastCommand = what
         explainedAt = now()
     }
+
+    private val explained get() = now() - explainedAt <= EXPLAINED_MS
 
     fun laidOut(next: TranscriptLayout) {
         val before = last
@@ -53,12 +57,16 @@ internal class ChatWatch(
             explainedAt = now()
             return moves.clear()
         }
-        if (changed) explainedAt = now()
+        if (changed) {
+            explainedAt = now()
+            moves.clear()
+        }
         val moved = movement(before, next)
         if (moved == 0) return
-        trace.log("moved ${if (moved == FAR) "to other rows" else "$moved px"}, ${next.position}")
-        if (moved > next.height && now() - explainedAt > EXPLAINED_MS) save(ChatTraceReason.Jump)
-        if (changed) return moves.clear()
+        // Following a reply moves the chat a line at a time, many times a second.
+        if (moved > next.height || !explained) trace.log("moved ${if (moved == FAR) "to other rows" else "$moved px"}, ${next.position}")
+        if (moved > next.height && !explained) save(ChatTraceReason.Jump)
+        if (changed) return
         moves.addLast(now())
         while (now() - moves.first() > STORM_MS) moves.removeFirst()
         if (moves.size > STORM_MOVES) {
@@ -92,11 +100,16 @@ internal class ChatWatch(
         return before.total != next.total || before.height != next.height || resized.isNotEmpty()
     }
 
-    /** How far the rows both layouts show moved; [FAR] when they share none. */
+    /**
+     * How far the rows both layouts show moved; [FAR] when they share none. Rows sent here get
+     * Hermes' ids when the chat is read again: other keys in the same place are no move.
+     */
     private fun movement(before: TranscriptLayout, next: TranscriptLayout): Int {
-        if (before.rows.isEmpty() || next.rows.isEmpty()) return 0
+        val old = before.rows.firstOrNull() ?: return 0
+        val new = next.rows.firstOrNull() ?: return 0
         val tops = before.rows.associate { it.key to it.top }
-        return next.rows.firstOrNull { it.key in tops }?.let { abs(it.top - tops.getValue(it.key)) } ?: FAR
+        next.rows.firstOrNull { it.key in tops }?.let { return abs(it.top - tops.getValue(it.key)) }
+        return if (old.index == new.index) abs(old.top - new.top) else FAR
     }
 
     private companion object {

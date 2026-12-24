@@ -49,8 +49,9 @@ phone after you sign out and are deleted when you remove the dashboard.
 
 For troubleshooting, the app also keeps a log of its own events, how long its
 last connections, calls and sends took, where the code stopped when it crashed
-or froze, and how the open chat scrolled. These hold no message text, address or
-password. They stay on the phone, also after you sign out, until you copy, save
+or froze, and how the open chat scrolled. They hold no messages. Only a crash in
+the event log can quote an error's own text, with passwords, tokens and link
+parameters taken out. They stay on the phone, also after you sign out, until you copy, save
 or share them yourself in **Settings > About > Diagnostics & logs**, whose
 **Clear** deletes them. (Android keeps its own record of an app's freezes and
 native crashes; after **Clear** the app no longer shows the earlier ones.)

@@ -60,7 +60,7 @@ data class StepTimeline(
     val startedAt: Long,
     val steps: List<Step> = emptyList(),
     val dropped: Int = 0,
-    /** Something came after the window: ordinary use, so it is said once and not counted. */
+    /** Something came after [WINDOW_MS]. */
     val stopped: Boolean = false,
 ) {
     @Serializable
@@ -68,7 +68,6 @@ data class StepTimeline(
 
     /** Adds a step; with [since] it says how long the step took, with [error] that it failed. */
     fun with(label: String, at: Long, since: Long? = null, error: Throwable? = null): StepTimeline {
-        if (at - startedAt > WINDOW_MS) return if (stopped) this else copy(stopped = true)
         if (steps.size >= MAX_STEPS) return copy(dropped = dropped + 1)
         val took = since?.let { traceSeconds(at - it) }
         val text = when {
@@ -90,10 +89,12 @@ data class StepTimeline(
     fun summary(zone: ZoneId = ZoneId.systemDefault()): String {
         val ready = steps.firstOrNull { it.label.startsWith(CHAT_READY) }
         val failed = steps.count { " failed" in it.label }
+        val kept = steps.any { it.label == SOCKET_KEPT }
         return listOfNotNull(
-            ready?.let { "chat ready +${traceSeconds(it.offsetMs)}" } ?: "chat not ready",
+            // A kept socket keeps the open chat too: nothing opens it again.
+            if (ready != null) "chat ready +${traceSeconds(ready.offsetMs)}" else "chat not ready".takeUnless { kept },
             "new socket".takeIf { steps.any { it.label.startsWith("$SOCKET_OPEN (") } },
-            "socket kept".takeIf { steps.any { it.label == SOCKET_KEPT } },
+            "socket kept".takeIf { kept },
             "$failed failed".takeIf { failed > 0 },
         ).joinToString(prefix = "${traceClock(startedAt, zone)}  $trigger: ")
     }
@@ -119,7 +120,7 @@ open class TimelineTrace(protected val now: () -> Long = System::currentTimeMill
     }
 
     @Synchronized
-    fun note(label: String, since: Long? = null, error: Throwable? = null) {
+    open fun note(label: String, since: Long? = null, error: Throwable? = null) {
         timeline = timeline?.with(label, now(), since, error)
     }
 
@@ -142,28 +143,50 @@ class ConnectionTrace(now: () -> Long = System::currentTimeMillis) : TimelineTra
     private var dropCount = 0
     private var history: List<StepTimeline> = emptyList()
     private var file: File? = null
+    private val writing = Any()
 
     /** When this process began: a cold launch counts from it, so its time is the wait a person feels. */
     @Volatile var processStartedAt: Long? = null
 
     /** Reads what earlier launches kept: not for the main thread, so a timeline may have begun meanwhile. */
-    @Synchronized
     fun restore(from: File) {
-        file = from
-        history = runCatching { Json.decodeFromString<List<StepTimeline>>(from.readText()) }.getOrDefault(emptyList()) + history
+        val kept = runCatching { Json.decodeFromString<List<StepTimeline>>(from.readText()) }.getOrDefault(emptyList())
+        synchronized(this) {
+            file = from
+            history = kept + history
+        }
     }
 
-    /** Writes the timelines, this one included; for when Conduit leaves the screen. */
-    @Synchronized
+    /**
+     * Writes the timelines, this one included; for when Conduit leaves the screen. The socket and the
+     * main thread note steps under this object's lock, so the file is written outside it, and Android
+     * may end the process meanwhile, so it replaces the old one only when it is whole.
+     */
     fun save() {
-        keep()
-        file?.let { runCatching { it.parentFile?.mkdirs(); it.writeText(Json.encodeToString(history)) } }
+        synchronized(writing) {
+            val (to, kept) = synchronized(this) {
+                keep()
+                (file ?: return) to history
+            }
+            runCatching {
+                to.parentFile?.mkdirs()
+                val whole = File("$to.new").apply { writeText(Json.encodeToString(kept)) }
+                check(whole.renameTo(to))
+            }
+        }
     }
 
     @Synchronized
     override fun begin(trigger: String, at: Long) {
         keep()
         super.begin(trigger, at)
+    }
+
+    /** Ordinary use after the first two minutes isn't the connection's: that is said once and not counted. */
+    @Synchronized
+    override fun note(label: String, since: Long?, error: Throwable?) {
+        val current = timeline ?: return
+        if (now() - current.startedAt <= StepTimeline.WINDOW_MS) super.note(label, since, error) else timeline = current.copy(stopped = true)
     }
 
     /** A saved sign-in connects: the app's start when it has only just started. */

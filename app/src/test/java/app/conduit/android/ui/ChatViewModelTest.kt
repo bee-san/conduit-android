@@ -581,6 +581,21 @@ class ChatViewModelTest {
     }
 
     @Test
+    fun `a tap while Hermes is busy is traced too`() = runTest {
+        val conn = FakeConnection()
+        val vm = ChatViewModel.forStored(conn, stored)
+        advanceUntilIdle()
+        for (mode in BusyInputMode.entries) {
+            vm.submitInMode("faster", mode)
+            advanceUntilIdle()
+            assertEquals(
+                listOf("Send tapped: text", "Hermes is busy: ${mode.name}", "Hermes took it"),
+                DiagTraces.send.timeline!!.steps.map { it.label.substringBefore(" (") },
+            )
+        }
+    }
+
+    @Test
     fun `a message held while offline is followed into the reconnect`() = runTest {
         val conn = FakeConnection()
         val vm = ChatViewModel.forStored(conn, stored)
@@ -2540,6 +2555,9 @@ class ChatViewModelTest {
 
             // Re-checked inbox.list, saw still running: blocked send and kept composer draft.
             assertEquals(callsBeforeSend + 1, conn.inboxListCalls.size)
+            vm.sendComposer()
+            advanceUntilIdle()
+            assertEquals("Not sent: the scheduled run isn't over", DiagTraces.send.timeline!!.steps.last().label)
             assertTrue(conn.sendCalls.isEmpty())
             assertEquals("Follow up", vm.composer.value)
             assertEquals(

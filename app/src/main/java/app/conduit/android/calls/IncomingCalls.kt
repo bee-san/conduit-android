@@ -154,7 +154,7 @@ class IncomingCalls(private val context: Context, private val prefs: HermesCallP
             inCall = inCall(),
             holdCalls = app.conduit.android.phone.PhoneSyncHooks.shouldHoldIncomingCalls?.invoke() == true,
         )
-        DiagTraces.call.begin(if (ring.isTest) "test call" else "call from Hermes")
+        if (ConduitCallManager.answeredCall.value == null) DiagTraces.call.begin(if (ring.isTest) "test call" else "call from Hermes")
         DiagTraces.call.note("Call arrived: ${plan.name}")
         return when (plan) {
             CallPlan.Ring -> {

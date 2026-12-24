@@ -48,7 +48,7 @@ class DiagTracesTest {
 
     @Test
     fun `steps past the window or the cap are counted, not kept`() {
-        val trace = TimelineTrace(now)
+        val trace = ConnectionTrace(now)
         trace.begin("sign-in")
         repeat(StepTimeline.MAX_STEPS + 3) { trace.note("step $it") }
         clock += StepTimeline.WINDOW_MS + 1
@@ -56,6 +56,23 @@ class DiagTracesTest {
         val report = trace.report()!!
         assertTrue(report, report.endsWith("(3 more steps not recorded)\n(recording stopped 120 s after the start)"))
         assertFalse(report, "ordinary use" in report)
+    }
+
+    @Test
+    fun `a send held for long and a long call still say how they ended`() {
+        val send = SendTrace(now)
+        send.hold(send.tapped(hasText = true, files = 0, screenshot = false), "pending-1")
+        clock += 10 * 60_000
+        send.note(send.tapOf("pending-1"), "Hermes took it")
+        assertEquals(StepTimeline.Step(600_000, "Hermes took it"), send.timeline!!.steps.last())
+    }
+
+    @Test
+    fun `a return that kept its socket doesn't say the chat isn't ready`() {
+        val trace = ConnectionTrace(now)
+        trace.begin("return to the app")
+        trace.note(StepTimeline.SOCKET_KEPT)
+        assertTrue(trace.timeline!!.summary(), trace.timeline!!.summary().endsWith("return to the app: socket kept"))
     }
 
     @Test

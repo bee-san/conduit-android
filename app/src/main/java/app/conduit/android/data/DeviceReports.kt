@@ -76,9 +76,9 @@ class DeviceReports(private val context: Context) {
         fun crashFolder(context: Context) = File(context.filesDir, "diagnostics/crashes")
 
         /** Names this process' build, for Android to keep with the record of how it ended. */
-        fun nameProcess(context: Context) {
+        fun nameProcess(context: Context, build: String) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
-            context.getSystemService(ActivityManager::class.java)?.setProcessStateSummary(appBuild(context).toByteArray())
+            context.getSystemService(ActivityManager::class.java)?.setProcessStateSummary(build.toByteArray())
         }
 
         /** "0.3.1 (44)". */

@@ -62,12 +62,25 @@ class ChatWatchTest {
     @Test
     fun `a reply streaming in is not a storm and doesn't fill the recorder`() {
         watch.laidOut(layout(first = 37))
-        repeat(200) {
+        // As on screen: the row grows, then the chat is moved to its end.
+        repeat(400) {
             clock += 16
             watch.laidOut(layout(first = 37, top = -it, last = 500 + it + 1))
+            watch.command("keep the newest row in view")
+            watch.laidOut(layout(first = 37, top = -it - 1, last = 500 + it + 1))
         }
         assertEquals(emptyList<ChatTraceReason>(), saved)
-        assertFalse(trace.lines().any { " row 39 is " in it })
+        assertTrue("${trace.lines()}", trace.lines().size <= 3)
+    }
+
+    @Test
+    fun `rows that only got other ids haven't moved`() {
+        watch.laidOut(layout(first = 30))
+        clock += 5_000
+        val again = layout(first = 30)
+        watch.laidOut(again.copy(rows = again.rows.map { it.copy(key = "hermes-${it.index}") }))
+        assertEquals(emptyList<ChatTraceReason>(), saved)
+        assertEquals("${trace.lines()}", 1, trace.lines().size)
     }
 
     @Test

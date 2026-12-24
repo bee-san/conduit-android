@@ -1471,21 +1471,25 @@ class ChatViewModel(
     }
 
     /** Convenience: send current composer text. */
-    fun sendComposer() {
-        composerTap = DiagTraces.send.tapped(
-            hasText = _composer.value.isNotBlank(),
-            files = _attachments.value.size,
-            screenshot = screenQuestions?.pendingFor(trackedSessionIds(), dashboardIdProvider()) != null,
-        )
+    fun sendComposer() = forTap(tapped(_composer.value)) { send(_composer.value) }
+
+    /** The Send tap being handled, for the trace of what became of it; null for every other send. */
+    private var composerTap: Int? = null
+
+    private fun tapped(text: String): Int = DiagTraces.send.tapped(
+        hasText = text.isNotBlank(),
+        files = _attachments.value.size,
+        screenshot = screenQuestions?.pendingFor(trackedSessionIds(), dashboardIdProvider()) != null,
+    )
+
+    private inline fun forTap(tap: Int?, work: () -> Unit) {
+        composerTap = tap
         try {
-            send(_composer.value)
+            work()
         } finally {
             composerTap = null
         }
     }
-
-    /** The Send tap being handled, for the trace of what became of it; null for every other send. */
-    private var composerTap: Int? = null
 
     /**
      * A reply push's Reply (iOS issue 3607) or Bots Home's Ask: its words, sent in this chat as
@@ -1606,8 +1610,10 @@ class ChatViewModel(
         }
         val reference = referenceFor(text)
         val outbound = reference?.outboundText(guided) ?: guided
+        val tap = composerTap
+        val tappedAt = System.currentTimeMillis()
         if (mustHold) {
-            hold(outbound, HeldSendMode.Steer, draftText = text, reference = reference, spoken = spoken)
+            hold(outbound, HeldSendMode.Steer, draftText = text, reference = reference, spoken = spoken, tap = tap)
             return
         }
         _composer.value = ""
@@ -1633,14 +1639,17 @@ class ChatViewModel(
                                 reference = reference,
                                 submissionId = submissionId,
                                 spoken = spoken,
+                                tap = tap,
                             )
                             return@launch
                         }
                         throw t
                     }
                 }
+                DiagTraces.send.note(tap, "Hermes took it", tappedAt)
                 applyImmediate { ChatReducer.userSent(it, outbound) }
             } catch (t: Throwable) {
+                DiagTraces.send.note(tap, "Send", tappedAt, t)
                 if (t is RpcSocketClosedException) {
                     hold(
                         outbound,
@@ -1649,6 +1658,7 @@ class ChatViewModel(
                         draftText = text,
                         reference = reference,
                         spoken = spoken,
+                        tap = tap,
                     )
                     return@launch
                 }
@@ -1667,11 +1677,10 @@ class ChatViewModel(
      * long-press choice): Steer redirects, Queue waits as the next turn,
      * Interrupt stops the turn and sends the words as a new one.
      */
-    fun submitInMode(text: String, mode: BusyInputMode) {
-        if (_attachments.value.isEmpty()) {
-            Parse.parseSlashCommand(text)?.let { return runSlash(it) }
-        }
-        when (mode) {
+    fun submitInMode(text: String, mode: BusyInputMode) = forTap(tapped(text)) {
+        val slash = if (_attachments.value.isEmpty()) Parse.parseSlashCommand(text) else null
+        DiagTraces.send.note(composerTap, if (slash != null) "Slash command" else "Hermes is busy: ${mode.name}")
+        if (slash != null) runSlash(slash) else when (mode) {
             BusyInputMode.Steer -> steer(text)
             BusyInputMode.Queue -> queue(text)
             BusyInputMode.Interrupt -> interruptAndSend(text)
@@ -1697,6 +1706,7 @@ class ChatViewModel(
         _composer.value = ""
         _replyReference.value = null
         refreshSuggestions("")
+        DiagTraces.send.note(tapped(text), "Side agent")
         runSlash(slash)
     }
 
@@ -1715,8 +1725,10 @@ class ChatViewModel(
         }
         val reference = referenceFor(text)
         val outbound = reference?.outboundText(guided) ?: guided
+        val tap = composerTap
+        val tappedAt = System.currentTimeMillis()
         if (mustHold) {
-            hold(outbound, HeldSendMode.Interrupt, draftText = text, reference = reference)
+            hold(outbound, HeldSendMode.Interrupt, draftText = text, reference = reference, tap = tap)
             return
         }
         _composer.value = ""
@@ -1739,15 +1751,18 @@ class ChatViewModel(
                             draftText = text,
                             reference = reference,
                             submissionId = submissionId,
+                            tap = tap,
                         )
                         return@launch
                     }
                     throw t
                 }
+                DiagTraces.send.note(tap, "Hermes took it", tappedAt)
                 applyImmediate { ChatReducer.userSent(it, outbound) }
             } catch (t: Throwable) {
+                DiagTraces.send.note(tap, "Send", tappedAt, t)
                 if (t is RpcSocketClosedException) {
-                    hold(outbound, HeldSendMode.Interrupt, possiblySent = !certainlyNotSent(t), draftText = text, reference = reference)
+                    hold(outbound, HeldSendMode.Interrupt, possiblySent = !certainlyNotSent(t), draftText = text, reference = reference, tap = tap)
                     return@launch
                 }
                 if (!isSocketDown(t)) {
@@ -1769,15 +1784,18 @@ class ChatViewModel(
         val store = hermesInboxStore ?: return false
         val sessionId = ids.stored.ifBlank { ids.live.orEmpty() }
         if (!store.state.value.isRunningSession(sessionId)) return false
+        val tap = composerTap
+        DiagTraces.send.note(tap, "Asks whether the scheduled run is over")
         if (runningInboxCheckJob?.isActive == true) return true
         runningInboxCheckJob = viewModelScope.launch {
             store.refresh()
             if (ids.stored.ifBlank { ids.live.orEmpty() } != sessionId) return@launch
             if (store.state.value.isRunningSession(sessionId)) {
+                DiagTraces.send.note(tap, "Not sent: the scheduled run isn't over")
                 applyImmediate { it.copy(error = tr("This scheduled run is still in progress. You can reply once it finishes.")) }
                 return@launch
             }
-            proceed()
+            forTap(tap, proceed)
         }
         return true
     }

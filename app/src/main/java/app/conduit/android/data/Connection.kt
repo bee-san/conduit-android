@@ -3526,7 +3526,7 @@ class Connection(
     ): Int {
         val startedAt = System.currentTimeMillis()
         return try {
-            openConnection(c, onAttemptModeRotated, onAttemptCfCookieCleared)
+            openConnection(c, startedAt, onAttemptModeRotated, onAttemptCfCookieCleared)
         } catch (t: Throwable) {
             trace?.note("Connect", startedAt, t)
             throw t
@@ -3535,10 +3535,10 @@ class Connection(
 
     private suspend fun openConnection(
         c: Credentials,
+        startedAt: Long,
         onAttemptModeRotated: ((AuthMode) -> Unit)?,
         onAttemptCfCookieCleared: (() -> Unit)?,
     ): Int {
-        val startedAt = System.currentTimeMillis()
         // Every connect (sign-in, resume, each reconnect) sends the token of
         // the credentials it actually uses.
         applyCloudflareAccess(c)

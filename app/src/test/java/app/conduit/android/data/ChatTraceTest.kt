@@ -66,7 +66,7 @@ class ChatTraceTest {
     fun `a main thread that stops answering is saved with where it is stuck`() {
         val main = HandlerThread("stuck-main").apply { start() }
         val release = CountDownLatch(1)
-        val watchdog = StallWatchdog(trace, System::currentTimeMillis, main.looper)
+        val watchdog = StallWatchdog(trace, main.looper)
         try {
             watchdog.start()
             Thread.sleep(700)

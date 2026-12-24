@@ -546,14 +546,12 @@ class ConduitApp : Application() {
         }
     }
 
-    /** Crashes and freezes kept on this phone, for Diagnostics & logs and the card after one. */
-    val deviceReports by lazy { DeviceReports(this) }
     private val stallWatchdog by lazy { StallWatchdog() }
 
     private fun startDiagnostics() {
         val build = DeviceReports.appBuild(this)
         DiagLog.saveReport = { at, error -> DeviceReports.saveCrash(DeviceReports.crashFolder(this), at, build, error) }
-        DeviceReports.nameProcess(this)
+        DeviceReports.nameProcess(this, build)
         ChatTrace.shared.folder = File(filesDir, "diagnostics/chat-traces")
         ChatTrace.shared.build = build
         DiagTraces.connection.processStartedAt = System.currentTimeMillis() -
