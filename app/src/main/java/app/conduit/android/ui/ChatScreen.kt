@@ -408,6 +408,7 @@ fun ChatScreen(
      * and its folder for the Folder screen's way in.
      */
     onOpenArtifacts: (sessionIds: List<String>, folder: String?) -> Unit = { _, _ -> },
+    onBrowseApps: (suggested: List<String>) -> Unit = {},
     /** Reactive workstreams store (`ConduitApp.botWorkStore`); null disables workstream panels/bars. */
     botWorkStore: BotWorkStore? = null,
     /** Reactive waiting/asked-questions store (`ConduitApp.needsYouStore`). */
@@ -1564,7 +1565,7 @@ fun ChatScreen(
                                         }
                                     } else if (msg.role == Role.Connection) {
                                         msg.connection?.let { card ->
-                                            ConnectionCard(card, onAnswer = { viewModel.answerConnection(card.opId, it) })
+                                            ConnectionCard(card, onAnswer = { viewModel.answerConnection(card.opId, it) }, onBrowseApps = onBrowseApps)
                                         }
                                     } else {
                                         ProvideCardActions(cardActions, pagesApi) {

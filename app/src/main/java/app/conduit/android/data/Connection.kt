@@ -3190,6 +3190,20 @@ class Connection(
     suspend fun installConnector(entry: ConnectorCatalogEntry, env: Map<String, String>) =
         connectorsApi().install(profileName(), entry, env)
 
+    /**
+     * The apps signed in through Nous Portal, for [profile] (the one in use when null). Bound to the dashboard signed in
+     * to now: its calls fail while another one is, so a sign-in is never given up on a Hermes that didn't start it.
+     */
+    fun hostedAppsApi(profile: String? = null): HostedAppsApi? {
+        val dashboard = normalizeDashboardScope((credentials ?: store.load())?.baseUrl).ifEmpty { return null }
+        val owner = profile?.trim()?.ifEmpty { null } ?: profileName()
+        return HostedAppsApi("$dashboard|$owner") { method, params ->
+            val generation = openSocketGeneration(dashboard) ?: throw HostedAppsException(tr("Connect to Hermes to manage its apps."))
+            val named = if (owner == DEFAULT_PROFILE) params else JsonObject(params + ("profile" to JsonPrimitive(owner)))
+            socket.call(method, named, timeoutMs = CONNECTION_ANSWER_TIMEOUT_MS, scoped = false, expectedGeneration = generation)
+        }
+    }
+
     private fun pluginsApi(): PluginsApi = PluginsApi(restClient())
     fun canManagePlugins(): Boolean = pluginsApi().canManage(profileName())
     suspend fun agentPlugins(): List<AgentPluginRow> = pluginsApi().installed(profileName())

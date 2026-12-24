@@ -127,6 +127,7 @@ dependencies {
     implementation(libs.browser)
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
+    implementation(libs.coil.svg)
     // Inline video in replies and media cards (iOS AVPlayer), played in place
     // instead of handed to whichever app takes an ACTION_VIEW intent.
     implementation(libs.media3.exoplayer)

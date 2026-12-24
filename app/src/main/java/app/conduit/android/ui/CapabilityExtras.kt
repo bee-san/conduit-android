@@ -109,7 +109,7 @@ internal fun HubSkillUpdatesCard(state: HubUpdatesState, updating: Boolean, onUp
     }
 }
 
-/** A tappable card row: title, optional pills, a detail and a trailing slot. */
+/** A tappable card row: a leading slot, title, optional pills, a detail and a trailing slot. */
 @Composable
 internal fun ExtraRow(
     title: String,
@@ -117,6 +117,7 @@ internal fun ExtraRow(
     pills: List<String> = emptyList(),
     detail: String? = null,
     onClick: (() -> Unit)? = null,
+    leading: @Composable (() -> Unit)? = null,
     trailing: @Composable (() -> Unit)? = null,
 ) {
     Row(
@@ -127,6 +128,10 @@ internal fun ExtraRow(
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (leading != null) {
+            leading()
+            Spacer(Modifier.width(12.dp))
+        }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
@@ -165,7 +170,7 @@ private fun Pill(text: String) {
 }
 
 @Composable
-private fun SectionTitle(text: String) {
+internal fun SectionTitle(text: String) {
     Text(text, color = ConduitColors.TextSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp, start = 4.dp))
 }
 
@@ -506,11 +511,12 @@ private fun severityLabel(severity: String): String = when (severity) {
 /**
  * Settings > Skills & tools > Connectors, after iOS `CapabilityConnectorsTab`:
  * the profile's MCP servers (Connected, tested on open; Turned off), and the
- * catalog's Available ones with Install. Not built: a server's own page and
+ * catalog's Available ones with Install, under the hosted [apps] signed in
+ * through Nous Portal, which [onOpenApps] opens (null: all of them). Not built: a server's own page and
  * editor, OAuth sign-in, Add Server by hand, saved keys.
  */
 @Composable
-internal fun ConnectorsTab(connection: ConduitConnection, query: String) {
+internal fun ConnectorsTab(connection: ConduitConnection, query: String, apps: HostedAppsState, onOpenApps: (String?) -> Unit) {
     val scope = rememberCoroutineScope()
     var servers by remember { mutableStateOf<List<ConnectorServer>?>(null) }
     var catalog by remember { mutableStateOf<List<ConnectorCatalogEntry>>(emptyList()) }
@@ -553,16 +559,19 @@ internal fun ConnectorsTab(connection: ConduitConnection, query: String) {
     }
 
     val list = servers
-    when {
-        list == null && error != null -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(trf("Could not load connectors: %s", error.orEmpty()), color = ConduitColors.Attention, fontSize = 13.sp)
-            ActionButton(tr("Try Again"), ConduitColors.Accent) { reload += 1 }
-        }
-        list == null -> CapabilityLoadingRow()
-        else -> {
-            val states = list.associate { it.name to ConnectorState.of(it, probes[it.name], probing[it.name] == true) }
-            val groups = ConnectorsParse.groups(list, catalog, states, query)
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+        hostedAppsSection(apps, query, onOpenApps)
+        when {
+            list == null && error != null -> item {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(trf("Could not load connectors: %s", error.orEmpty()), color = ConduitColors.Attention, fontSize = 13.sp)
+                    ActionButton(tr("Try Again"), ConduitColors.Accent) { reload += 1 }
+                }
+            }
+            list == null -> item { CapabilityLoadingRow() }
+            else -> {
+                val states = list.associate { it.name to ConnectorState.of(it, probes[it.name], probing[it.name] == true) }
+                val groups = ConnectorsParse.groups(list, catalog, states, query)
                 actionError?.let { msg -> item { Text(msg, color = ConduitColors.Attention, fontSize = 13.sp) } }
                 if (groups.connected.isNotEmpty()) item { SectionTitle(tr("Connected")) }
                 items(groups.connected, key = { "c-" + it.name }) { server ->
@@ -617,7 +626,9 @@ internal fun ConnectorsTab(connection: ConduitConnection, query: String) {
                         }
                     }, onRetest = {}, onRemove = { removing = server })
                 }
-                if (groups.connected.isEmpty() && groups.available.isEmpty() && groups.off.isEmpty()) {
+                if (groups.connected.isEmpty() && groups.available.isEmpty() && groups.off.isEmpty() &&
+                    connectorsTabApps(apps.snapshot?.apps.orEmpty(), query).isEmpty()
+                ) {
                     item {
                         Text(
                             if (query.isEmpty()) tr("No connectors yet") else tr("No matching connectors"),

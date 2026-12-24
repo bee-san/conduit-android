@@ -460,6 +460,8 @@ interface ConduitConnection {
     suspend fun setConnectorEnabled(name: String, enabled: Boolean) {}
     suspend fun removeConnector(name: String) {}
     suspend fun installConnector(entry: app.conduit.android.data.ConnectorCatalogEntry, env: Map<String, String>) {}
+    /** Apps signed in through Nous Portal, for [profile] or the one in use; null without a dashboard. */
+    fun hostedAppsApi(profile: String? = null): app.conduit.android.data.HostedAppsApi? = null
 
     fun canManagePlugins(): Boolean = false
     suspend fun agentPlugins(): List<app.conduit.android.data.AgentPluginRow> = emptyList()
@@ -762,6 +764,7 @@ class ConnectionAdapter(val inner: Connection) : ConduitConnection {
     override suspend fun removeConnector(name: String) = inner.removeConnector(name)
     override suspend fun installConnector(entry: app.conduit.android.data.ConnectorCatalogEntry, env: Map<String, String>) =
         inner.installConnector(entry, env)
+    override fun hostedAppsApi(profile: String?) = inner.hostedAppsApi(profile)
 
     override fun canManagePlugins() = inner.canManagePlugins()
     override suspend fun agentPlugins() = inner.agentPlugins()

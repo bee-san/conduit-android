@@ -1352,6 +1352,24 @@ fun AppNav(
             )
         }
 
+        // --- Browse Apps, from a chat's apps card ---
+        composable(
+            route = ROUTE_HOSTED_APPS,
+            arguments = listOf(
+                navArgument(ARG_SUGGESTED) { type = NavType.StringType; defaultValue = "" },
+                navArgument(ARG_PROFILE) { type = NavType.StringType; defaultValue = "" },
+            ),
+        ) { entry ->
+            val apps = rememberHostedApps(connection, entry.arguments?.getString(ARG_PROFILE))
+            val socket by connection.state.collectAsStateWithLifecycle()
+            if (apps != null) {
+                HostedAppsScreen(
+                    apps, connected = socket == SocketState.Open, onBack = { nav.popBackStack() },
+                    suggested = entry.arguments?.getString(ARG_SUGGESTED).orEmpty().split(',').filter { it.isNotEmpty() },
+                )
+            }
+        }
+
         // --- Bot Editor (from Bot Chat's ⋯ > Edit Bot) ---
         composable(
             route = ROUTE_BOT_EDITOR,
@@ -1710,6 +1728,7 @@ private fun ChatRoute(
                 onOpenArtifacts = { ids, folder ->
                     nav.navigate(artifactsRoute(ids, folder, viewModel.activeProfile))
                 },
+                onBrowseApps = { nav.navigate(hostedAppsRoute(it, viewModel.activeProfile)) },
                 botWorkStore = app.botWorkStore,
                 needsYouStore = app.needsYouStore,
                 initialOpenWorkPanel = initialOpenWorkPanel,
@@ -2041,6 +2060,9 @@ private fun artifactsRoute(sessionIds: List<String>, folder: String?, profile: S
     "artifacts?$ARG_SESSIONS=${Uri.encode(sessionIds.joinToString(","))}" +
         "&$ARG_FOLDER=${Uri.encode(folder.orEmpty())}&$ARG_PROFILE=${Uri.encode(profile.orEmpty())}"
 
+private fun hostedAppsRoute(suggested: List<String>, profile: String?): String =
+    "hosted-apps?$ARG_SUGGESTED=${Uri.encode(suggested.joinToString(","))}&$ARG_PROFILE=${Uri.encode(profile.orEmpty())}"
+
 private fun projectChatRoute(cwd: String, profile: String?): String =
     "project-chat?$ARG_CWD=${Uri.encode(cwd)}&$ARG_PROFILE=${Uri.encode(profile.orEmpty())}"
 
@@ -2090,6 +2112,7 @@ private const val ARG_SETTINGS = "settings"
 private const val ARG_PATH = "path"
 private const val ARG_SESSIONS = "sessions"
 private const val ARG_FOLDER = "folder"
+private const val ARG_SUGGESTED = "suggested"
 private const val ARG_NAME = "name"
 private const val ARG_ROOM = "room"
 
@@ -2111,6 +2134,7 @@ private const val ARG_PROFILE = ChatStoredRoute.ARG_PROFILE
 private const val ROUTE_CHAT_NEW_PROFILED = "chat/new?$ARG_PROFILE={$ARG_PROFILE}"
 private const val ROUTE_WORKSPACE = "workspace?$ARG_PATH={$ARG_PATH}&$ARG_PROFILE={$ARG_PROFILE}"
 private const val ROUTE_ARTIFACTS = "artifacts?$ARG_SESSIONS={$ARG_SESSIONS}&$ARG_FOLDER={$ARG_FOLDER}&$ARG_PROFILE={$ARG_PROFILE}"
+private const val ROUTE_HOSTED_APPS = "hosted-apps?$ARG_SUGGESTED={$ARG_SUGGESTED}&$ARG_PROFILE={$ARG_PROFILE}"
 private const val ROUTE_CHAT_IN_FOLDER = "project-chat?$ARG_CWD={$ARG_CWD}&$ARG_PROFILE={$ARG_PROFILE}"
 private const val ROUTE_BOT_EDITOR = "bot-editor/{$ARG_PROFILE}"
 private const val ROUTE_BOT_WORK_SETTINGS = "bot-work-settings/{$ARG_PROFILE}?$ARG_NAME={$ARG_NAME}"
