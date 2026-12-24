@@ -1011,6 +1011,10 @@ fun ChatScreen(
         { path: String -> viewModel.readPreview(path) }
     }
     val pagesApi = remember(connection, viewModel.activeProfile) { connection.pagesApi(viewModel.activeProfile) }
+    val pageStores = remember(connection, viewModel.activeProfile) {
+        val profile = viewModel.activeProfile
+        suspend { connection.pageStores(profile) }
+    }
     val plugin by connection.pluginCapabilities.collectAsStateWithLifecycle()
     val keepsCardState = plugin.reports(CardStateAccess.CAPABILITY)
     val cardState = remember(viewModel, viewModel.cardChat, keepsCardState) {
@@ -1567,7 +1571,7 @@ fun ChatScreen(
                                             ConnectionCard(card, onAnswer = { viewModel.answerConnection(card.opId, it) })
                                         }
                                     } else {
-                                        ProvideCardActions(cardActions, pagesApi) {
+                                        ProvideCardActions(cardActions, pagesApi, pageStores) {
                                             MessageItem(
                                                 message = msg,
                                                 canReact = ChatReducer.canReact(state, msg),

@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,6 +17,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +49,12 @@ internal fun ArtifactPageViewer(
     storage: PageStorage? = null,
     /** A published page's older version, named under the title as read-only. */
     version: Int? = null,
+    /** Buttons after the title. */
+    actions: @Composable RowScope.() -> Unit = { Spacer(Modifier.width(40.dp)) },
+    /** Drawn between the title and the page. */
+    notice: @Composable () -> Unit = {},
+    /** Drawn in place of the page. */
+    instead: (@Composable () -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     val light = scheme.background.luminance() > 0.5f
@@ -97,17 +105,23 @@ internal fun ArtifactPageViewer(
                         )
                     }
                 }
-                Spacer(Modifier.width(40.dp))
+                actions()
             }
             HorizontalDivider(color = ConduitColors.overlay(0.12f))
-            if (storage != null) {
-                PreviewWebView(
-                    html = HtmlPreviewDocument.framed(html, theme, storage = true),
-                    storage = storage,
-                    onHeight = {},
-                    onFailed = onClose,
-                    modifier = Modifier.fillMaxSize().navigationBarsPadding().imePadding(),
-                )
+            notice()
+            if (instead != null) {
+                instead()
+            } else if (storage != null) {
+                // Each read of a page has a storage of its own, so one read again is drawn afresh.
+                key(storage) {
+                    PreviewWebView(
+                        html = HtmlPreviewDocument.framed(html, theme, storage = true),
+                        storage = storage,
+                        onHeight = {},
+                        onFailed = onClose,
+                        modifier = Modifier.fillMaxSize().navigationBarsPadding().imePadding(),
+                    )
+                }
             } else {
                 WebRender(
                     html = HtmlPreviewDocument.framed(html, theme),

@@ -44,6 +44,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -1018,7 +1020,16 @@ internal fun ExtraSearchBar(query: String, hint: String, onQuery: (String) -> Un
             )
         }
         if (query.isNotEmpty()) {
-            Text("✕", color = ConduitColors.TextSecondary, fontSize = 15.sp, modifier = Modifier.clickable { onQuery("") }.padding(start = 8.dp))
+            val clear = tr("Clear search")
+            Text(
+                "✕",
+                color = ConduitColors.TextSecondary,
+                fontSize = 15.sp,
+                modifier = Modifier
+                    .clickable(role = Role.Button) { onQuery("") }
+                    .semantics { contentDescription = clear }
+                    .padding(start = 8.dp),
+            )
         }
     }
 }
