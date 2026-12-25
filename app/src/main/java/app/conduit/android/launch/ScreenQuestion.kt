@@ -66,7 +66,14 @@ object ScreenQuestionPolicy {
     const val RECENT_CHAT_WINDOW_MS: Long = 5L * 60_000L
     const val ON_SCREEN_GRACE_MS: Long = 5_000L
     const val MAX_PENDING_SCREENSHOTS: Int = 4
-    const val INCOMING_TTL_MS: Long = PendingVoiceLaunch.DEFAULT_TTL_MS
+    const val LAUNCH_WINDOW_MS: Long = PendingVoiceLaunch.DEFAULT_TTL_MS
+
+    /** Too long after the press to open the mic or send: the screenshot then waits beside the keyboard. */
+    fun isLate(request: ScreenQuestionRequest, nowMs: Long): Boolean = nowMs - request.enqueuedAtMs >= LAUNCH_WINDOW_MS
+
+    /** What the composer holds once [question] joins it: below an unsent draft, never in its place. */
+    fun besideDraft(draft: String, question: String): String =
+        if (draft.isBlank() || draft.trim() == question.trim()) question else "${draft.trimEnd()}\n\n$question"
 
     /** True when an open chat exists and Conduit left foreground within [RECENT_CHAT_WINDOW_MS]. */
     fun continuesOpenChat(lastLeftForegroundAtMs: Long?, enqueuedAtMs: Long, hasOpenChat: Boolean): Boolean =
@@ -124,7 +131,7 @@ object ScreenQuestionPolicy {
 
 /**
  * App-scoped state store for Ask Hermes About Screen: pending screenshots (max 4, dashboard-scoped),
- * incoming request bus (TTL + consume-once), offline parked question, foreground timestamps,
+ * incoming request bus (consume-once), offline parked question, foreground timestamps,
  * active-chat snapshot, and persisted `lastUsedAt` timestamp.
  */
 class ScreenQuestionStore(
@@ -149,7 +156,6 @@ class ScreenQuestionStore(
     private val _lastUsedAtMs = MutableStateFlow(prefs?.getLong(KEY_LAST_USED_AT, 0L)?.takeIf { it > 0L })
     val lastUsedAtMs: StateFlow<Long?> = _lastUsedAtMs.asStateFlow()
 
-    private var incomingExpiresAtMs: Long = 0L
     private var newestRequestAtMs: Long? = null
     private var sceneActiveSinceMs: Long? = null
     private var lastLeftForegroundAtMs: Long? = null
@@ -189,29 +195,17 @@ class ScreenQuestionStore(
     fun lastUsedAt(): Long? = _lastUsedAtMs.value
 
     /** Queues an incoming screen question (newest wins; replaced file is deleted). */
-    fun enqueue(request: ScreenQuestionRequest, ttlMs: Long = ScreenQuestionPolicy.INCOMING_TTL_MS) =
+    fun enqueue(request: ScreenQuestionRequest) =
         withDeferredDeletes { toDelete ->
             _incoming.value?.takeIf { it.attachment.uri != request.attachment.uri }?.let { toDelete += it.attachment }
             noteRequestLocked(request)
-            incomingExpiresAtMs = nowMs() + ttlMs
             _incoming.value = request
         }
 
-    /** Takes the waiting incoming request once; expired requests are discarded and their files deleted. */
-    fun takeIncoming(expected: ScreenQuestionRequest? = null): ScreenQuestionRequest? =
-        withDeferredDeletes { toDelete ->
-            val current = _incoming.value ?: return@withDeferredDeletes null
-            if (expected != null && current != expected) return@withDeferredDeletes null
-            val expiresAt = incomingExpiresAtMs
-            _incoming.value = null
-            incomingExpiresAtMs = 0L
-            if (nowMs() >= expiresAt) {
-                toDelete += current.attachment
-                null
-            } else {
-                current
-            }
-        }
+    /** Takes the waiting incoming request once, however long the app lock or an unopened notification held it. */
+    fun takeIncoming(expected: ScreenQuestionRequest? = null): ScreenQuestionRequest? = synchronized(lock) {
+        _incoming.value?.takeIf { expected == null || it == expected }?.also { _incoming.value = null }
+    }
 
     fun isOutdated(request: ScreenQuestionRequest): Boolean = synchronized(lock) { isOutdatedLocked(request) }
 
@@ -348,7 +342,6 @@ class ScreenQuestionStore(
         _parked.value = null
         _incoming.value?.let { toDelete += it.attachment }
         _incoming.value = null
-        incomingExpiresAtMs = 0L
         newestRequestAtMs = null
         _handoff.value = null
         activeChat = null

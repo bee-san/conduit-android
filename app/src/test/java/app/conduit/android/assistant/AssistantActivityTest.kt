@@ -6,8 +6,10 @@ import android.os.Looper
 import android.view.WindowManager
 import app.conduit.android.MainActivity
 import app.conduit.android.data.*
+import app.conduit.android.launch.VoiceSettingsLinkBus
 import app.conduit.android.net.AuthMode
 import app.conduit.android.proto.ChatMessage
+import app.conduit.android.proto.Role
 import app.conduit.android.push.VisibleChat
 import app.conduit.android.ui.*
 import app.conduit.android.voice.*
@@ -38,7 +40,7 @@ class AssistantActivityTest {
     }
 
     @After fun tearDown() {
-        VoiceLaunch.clear(); AssistantActivityTestHooks.reset()
+        VoiceLaunch.clear(); VoiceSettingsLinkBus.consume(); AssistantActivityTestHooks.reset()
         VisibleChat.clear(); VisibleChat.clearOverlay(); VisibleChat.clearBeside(); VisibleChat.clearRoom()
         AppStrings.resolver = null
     }
@@ -130,6 +132,23 @@ class AssistantActivityTest {
             assertFalse(VoiceLaunch.take(profile = "work", sessionId = "other-chat"))
             assertTrue(VoiceLaunch.take(profile = "work", sessionId = "stored-new")); assertTrue(activity.isFinishing)
             assertNull(store.current()); assertFalse(VisibleChat.matches("stored-new", null, "work"))
+        }
+    }
+
+    @Test fun theLinkToVoiceSettingsOpensConduit() {
+        allowReady()
+        withController("token-voice-settings") { controller, activity ->
+            // Tapped in Conduit itself, with the overlay behind it: Conduit's own business.
+            controller.pause(); VoiceSettingsLinkBus.set(); idle()
+            VoiceSettingsLinkBus.consume(); controller.resume(); idle()
+            assertNull(shadowOf(activity).nextStartedActivity); assertFalse(activity.isFinishing)
+
+            VoiceSettingsLinkBus.set(); idle()
+            val started = shadowOf(activity).nextStartedActivity
+            assertEquals(MainActivity::class.java.name, started.component?.className); assertNull(started.data)
+            assertTrue(activity.isFinishing)
+            // Left for AppNav, which opens the settings.
+            assertTrue(VoiceSettingsLinkBus.pending.value)
         }
     }
 
@@ -254,25 +273,22 @@ class AssistantActivityTest {
             override fun cancel() { cancelled++ }
             override fun destroy() = Unit
         }
-        val speaker = object : AssistantReplySpeaker {
-            override fun speak(text: String, useHermes: Boolean, rate: Float, onEnd: (ReplySpeaker.Outcome) -> Unit) = Unit
-            override fun stop() = Unit
-            override fun shutdown() = Unit
-        }
+        val speaker = FakeSpeaker(); val speech = AssistantSpeech(speaker)
+        speech.speak("Still talking", useHermes = true, rate = 1f)
         val chat = object : VoiceChatPort {
             override val updates = MutableStateFlow<Pair<List<ChatMessage>, Boolean>>(emptyList<ChatMessage>() to false)
             override fun send(text: String) = Unit
             override fun stop() = Unit
         }
         val dictation = AssistantDictationController(
-            chat, listener, speaker, { DictationEngine.Android }, { false }, { 1f }, dispatcher = Dispatchers.Unconfined,
+            chat, listener, speech, { DictationEngine.Android }, { false }, { 1f }, dispatcher = Dispatchers.Unconfined,
         )
         dictation.start()
         val controller = Robolectric.buildActivity(AssistantActivity::class.java, assistIntent("token-stop-mic")).setup()
         idle()
         try {
             val activity = controller.get()
-            activity.activeDictation = dictation
+            activity.activeDictation = dictation; activity.activeSpeech = speech
             activity.setVoiceActive(true)
             assertTrue(dictation.isActive)
 
@@ -281,8 +297,8 @@ class AssistantActivityTest {
 
             assertFalse(dictation.isActive)
             assertEquals(AssistantDictationPhase.Idle, dictation.phase)
-            assertEquals(1, cancelled)
-            activity.activeDictation = null
+            assertEquals(1, cancelled); assertEquals(1, speaker.stopCount); assertFalse(speech.isHeld)
+            activity.activeDictation = null; activity.activeSpeech = null
         } finally {
             controller.destroy()
             dictation.release()
@@ -317,5 +333,64 @@ class AssistantActivityTest {
                 assertTrue(a.isFinishing); assertFalse(hasKeepScreenOn(a))
             }
         } finally { prefs.allowOnLockScreen = prev }
+    }
+
+    @Test fun openInConduitHandsOffActiveSpeechWhileLiveCallDoesNot() {
+        allowReady()
+        val liveSpeaker = ReplySpeaker(app) {
+            object : VoiceBackend {
+                override suspend fun transcribe(dataUrl: String) = ""
+                override suspend fun speak(text: String) = byteArrayOf()
+                override suspend fun openSpeechStream(
+                    output: VoiceSpeechOutput, fallsBackToOnDevice: Boolean, onStart: (Int) -> Unit,
+                    onPcm16: (ByteArray, Int) -> Unit, onEncodedAudio: suspend (ByteArray) -> Unit,
+                    openOnDevice: () -> VoiceSpeechStream, hasStartedPlayback: (() -> Boolean)?, onDiscardPendingAudio: () -> Boolean,
+                ) = object : VoiceSpeechStream {
+                    override suspend fun append(text: String) {}
+                    override suspend fun finish(): Boolean = CompletableDeferred<Boolean>().await()
+                    override fun cancel() {}
+                }
+            }
+        }
+        val adopted = mutableListOf<Triple<String, String, ReplySpeaker>>()
+        AssistantActivityTestHooks.onAdoptSpeech = { id, text, sp -> adopted += Triple(id, text, sp); true }
+        val speech = AssistantSpeech(liveSpeaker.forAssistant()); val typed = AssistantSpeech(FakeSpeaker(liveSpeaker))
+        val listener = object : AssistantDictationListener {
+            override var onLevel: ((Float) -> Unit)? = null; override var onPartial: ((String) -> Unit)? = null
+            override var onTranscribing: (() -> Unit)? = null; override var onReady: (() -> Unit)? = null
+            override fun listen(engine: DictationEngine, words: List<String>, onResult: (VoiceListener.Result) -> Unit) = Unit
+            override fun restoreAudioNow() = Unit; override fun cancel() = Unit; override fun destroy() = Unit
+        }
+        val updates = MutableStateFlow(emptyList<ChatMessage>() to false)
+        val chatPort = object : VoiceChatPort { override val updates = updates; override fun send(text: String) = Unit; override fun stop() = Unit }
+        val dictation = AssistantDictationController(chatPort, listener, speech, { DictationEngine.Android }, { true }, { 1f }, dispatcher = Dispatchers.Unconfined)
+        try {
+            speech.speak("Still talking!", useHermes = true, rate = 1f); speech.pause(); idle()
+            withActivity("token-live-no-handoff") { a ->
+                a.activeSpeech = typed; typed.speak("Typed reply", useHermes = true, rate = 1f, messageId = "m2")
+                a.openLiveCallInConduit(); idle()
+                assertTrue(adopted.isEmpty()); assertFalse(typed.isHeld); assertTrue(a.isFinishing)
+            }
+            withActivity("token-handoff") { a ->
+                a.activeSpeech = speech; a.activeDictation = dictation; dictation.start(); a.openInConduit(); idle()
+                assertEquals(listOf(Triple("assistant-reply", "Still talking!", liveSpeaker)), adopted); assertFalse(dictation.isActive); assertTrue(a.isFinishing)
+            }
+            speech.shutdown(); assertTrue(liveSpeaker.isSpeaking); assertTrue(liveSpeaker.isPaused)
+
+            adopted.clear()
+            withActivity("token-typed-handoff") { a ->
+                a.activeSpeech = typed; typed.speak("Typed reply", useHermes = true, rate = 1f, messageId = "m2")
+                a.openInConduit(); idle()
+                assertEquals(listOf(Triple("m2", "Typed reply", liveSpeaker)), adopted); assertTrue(a.isFinishing)
+            }
+
+            adopted.clear()
+            withActivity("token-sending-no-handoff") { a ->
+                val old = AssistantSpeech(FakeSpeaker(liveSpeaker))
+                a.activeSpeech = old; old.speak("Old reply", useHermes = true, rate = 1f); old.pause()
+                a.sendingPrompt = true; a.openInConduit(); idle()
+                assertTrue("a newer question is on its way", adopted.isEmpty()); assertFalse(old.isHeld)
+            }
+        } finally { liveSpeaker.shutdown(); dictation.release() }
     }
 }

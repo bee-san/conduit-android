@@ -332,7 +332,8 @@ private fun ComposedElementView(
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
-                    .clip(CircleShape)
+                    // Still a pill on one line; a fully round corner would cut into longer text.
+                    .clip(RoundedCornerShape(12.dp))
                     .background(color.copy(alpha = 0.14f))
                     .padding(horizontal = 8.dp, vertical = 3.dp),
             )
@@ -814,7 +815,8 @@ internal fun ComposedButtonRow(
                 modifier = Modifier
                     .heightIn(min = 44.dp)
                     .alpha(if (enabled) 1f else 0.4f)
-                    .clip(CircleShape)
+                    // Half the least height, so a one-line button stays a pill and a taller one keeps its text.
+                    .clip(RoundedCornerShape(22.dp))
                     .background(colors.second)
                     .clickable(enabled = enabled) {
                         if (button.confirm != null ||
@@ -825,7 +827,7 @@ internal fun ComposedButtonRow(
                             run(button)
                         }
                     }
-                    .padding(horizontal = 14.dp),
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {

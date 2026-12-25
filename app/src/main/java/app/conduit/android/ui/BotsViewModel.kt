@@ -1,6 +1,7 @@
 package app.conduit.android.ui
 
 import app.conduit.android.data.tr
+import app.conduit.android.data.AnimatedPicture
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.conduit.android.data.BotCategories
@@ -72,8 +73,12 @@ data class BotsUiState(
     val order: BotOrder = BotOrder(),
     /** Bot pictures read from `profiles.get_asset`, by profile name. */
     val pictures: Map<String, ImageBitmap> = emptyMap(),
+    /** The file of each picture in [pictures] that moves, for the faces that play it. */
+    val moving: Map<String, ByteArray> = emptyMap(),
     /** What each bot is doing now, by profile name; a bot with no entry is idle. */
     val statuses: Map<String, BotPortraitStatus> = emptyMap(),
+    /** The title of the chat each bot waits in, by profile name; no entry when the live registry names none. */
+    val waitingChatTitles: Map<String, String> = emptyMap(),
     /** What a bot last said in its Bot Chat, by that chat's id. */
     val lastReplies: Map<String, BotLastReply> = emptyMap(),
     /** A sentence about the last management action (Made a copy, Could not update...). */
@@ -139,6 +144,8 @@ class BotsViewModel(
     private val rosterCache: ChatCache? = null,
     /** The dashboard address [rosterCache] keeps the roster under; null when none is known. */
     private val rosterDashboard: () -> String? = { null },
+    /** A bot was deleted, and its profile's chats with it. */
+    private val onBotDeleted: (profile: String) -> Unit = {},
     /** Reads the newest reply in a chat's saved history; null when there is none to show. */
     private val lastReply: suspend (sessionId: String, profile: String) -> BotLastReply? = { _, _ -> null },
     /** Hands words typed on Bots Home to the chat that is about to open. */
@@ -310,6 +317,7 @@ class BotsViewModel(
         val servesWork = servesBotWorkstreamsProvider()
         val waits = needsYouStore?.items?.value.orEmpty()
         val nextStatuses = LinkedHashMap<String, BotPortraitStatus>()
+        val nextTitles = LinkedHashMap<String, String>()
         for (name in bots) {
             val snapshot = if (servesWork) workSnapshot(name) else null
             val chats = BotsWorkstreamsLogic.botLiveChats(
@@ -318,6 +326,11 @@ class BotsViewModel(
                 needsYouItems = waits,
                 leavingOut = snapshot?.sessionIds.orEmpty(),
             )
+            // While work waits, a tap opens the overview instead (chatWaitThePillOpens), so no chat is named.
+            if (snapshot?.isOn != true || snapshot.needsYouCount == 0) {
+                BotsWorkstreamsLogic.waitingRow(liveChatRows[name], snapshot?.sessionIds.orEmpty())
+                    ?.title?.takeIf { it.isNotEmpty() }?.let { nextTitles[name] = it }
+            }
             val talkingIn = BotLiveStatus.talkingRoomNames(name, roomsCache, talking.ids)
             val status = if (snapshot == null && chats == null && talkingIn.isEmpty()) {
                 null
@@ -329,7 +342,8 @@ class BotsViewModel(
             }
         }
         _state.update { st ->
-            if (st.statuses == nextStatuses) st else st.copy(statuses = nextStatuses)
+            if (st.statuses == nextStatuses && st.waitingChatTitles == nextTitles) st
+            else st.copy(statuses = nextStatuses, waitingChatTitles = nextTitles)
         }
     }
 
@@ -506,7 +520,7 @@ class BotsViewModel(
         for (bot in bots) {
             if (!bot.hasAvatar) {
                 // A picture removed elsewhere stops showing, on disk too.
-                if (pictureRequested.remove(bot.name)) _state.update { it.copy(pictures = it.pictures - bot.name) }
+                if (pictureRequested.remove(bot.name)) dropPicture(bot.name)
                 pictureStore?.let { store ->
                     viewModelScope.launch(Dispatchers.IO) { store.remove(bot.name) }
                 }
@@ -558,9 +572,18 @@ class BotsViewModel(
         } catch (e: Exception) {
             null
         } ?: return false
-        _state.update { it.copy(pictures = it.pictures + (name to bitmap)) }
+        val moves = AnimatedPicture.parse(bytes)?.isAnimated == true
+        _state.update {
+            it.copy(
+                pictures = it.pictures + (name to bitmap),
+                moving = if (moves) it.moving + (name to bytes) else it.moving - name,
+            )
+        }
         return true
     }
+
+    private fun dropPicture(name: String) =
+        _state.update { it.copy(pictures = it.pictures - name, moving = it.moving - name) }
 
     /** Reads [name]'s picture again after the person changed it. */
     fun reloadPicture(name: String) {
@@ -702,7 +725,8 @@ class BotsViewModel(
         val message = manager.delete(bot, connection.savedCredentials()?.profile ?: "default")
         if (message != null) _state.update { it.copy(error = message) }
         else {
-            _state.update { it.copy(pictures = it.pictures - bot.name) }
+            onBotDeleted(bot.name)
+            dropPicture(bot.name)
             pictureStore?.let { store -> withContext(Dispatchers.IO) { store.remove(bot.name) } }
         }
     }
@@ -767,7 +791,7 @@ class BotsViewModel(
             if (draft.newAvatarPng != null) reloadPicture(bot.name)
             if (draft.removesAvatar && draft.newAvatarPng == null) {
                 pictureRequested.remove(bot.name)
-                _state.update { it.copy(pictures = it.pictures - bot.name) }
+                dropPicture(bot.name)
                 pictureStore?.let { store -> withContext(Dispatchers.IO) { store.remove(bot.name) } }
             }
             afterWrite()
@@ -917,6 +941,15 @@ sealed interface NeedsYouTapAction {
     ) : NeedsYouTapAction
 }
 
+/** What waits on the user in a lone bot's chats, rooms and work. */
+data class BotWaits(
+    /** The newest one the host listed; null when only the bot's status says something waits. */
+    val newest: NeedsYouItem?,
+    val count: Int,
+    /** Whether the waiting list has them all. */
+    val allListed: Boolean,
+)
+
 /**
  * Pure Bots Home & Needs You workstreams coordination logic ported from iOS
  * `AppState+LiveStatusEveryProfile.swift`, `V2BotsHome.swift`, and `AppState+NeedsYou.swift`.
@@ -965,19 +998,25 @@ object BotsWorkstreamsLogic {
                 item.sessionIds.none { it in leavingOut }
         }?.let { return it }
 
-        val rows = liveRows ?: return null
-        if (rows.isEmpty() || !rows.all { it.profileScoped }) return null
-        val waitingRow = rows.lastOrNull { row ->
-            val openId = row.storedId.ifEmpty { row.runtimeId }
-            row.status == "waiting" && openId.isNotEmpty() && row.ids.none { it in leavingOut }
-        } ?: return null
-        val openId = waitingRow.storedId.ifEmpty { waitingRow.runtimeId }
+        val row = waitingRow(liveRows, leavingOut) ?: return null
+        val openId = row.storedId.ifEmpty { row.runtimeId }
         return NeedsYouItem(
             waitId = "registry:$openId",
             profile = profile,
             kind = NeedsYouKind.APPROVAL,
             sessionIds = listOf(openId),
         )
+    }
+
+    /**
+     * The `session.active_list` row of the chat [newestBotChatWait] opens when the waiting list has
+     * none; null when no row waits, or the rows can't be told to be one profile's.
+     */
+    fun waitingRow(liveRows: List<BotLiveStatus.Row>?, leavingOut: Set<String> = emptySet()): BotLiveStatus.Row? {
+        if (liveRows == null || !liveRows.all { it.profileScoped }) return null
+        return liveRows.lastOrNull { row ->
+            row.status == "waiting" && row.ids.isNotEmpty() && row.ids.none { it in leavingOut }
+        }
     }
 
     /**
@@ -1023,6 +1062,15 @@ object BotsWorkstreamsLogic {
             revealsCard = item.revealsCard,
             isWorkstream = item.kind == NeedsYouKind.WORKSTREAM,
         )
+    }
+
+    /** The waits behind a lone bot's Needs You row; null when nothing waits. */
+    fun waits(profile: String, needsYouItems: List<NeedsYouItem>, status: BotPortraitStatus?): BotWaits? {
+        val listed = needsYouItems.filter { it.profile.equals(profile, ignoreCase = true) }
+        // The status leaves rooms out, and counts waits an older plugin doesn't list.
+        val inRooms = listed.count { it.roomId != null }
+        val count = inRooms + maxOf(listed.size - inRooms, (status as? BotPortraitStatus.NeedsYou)?.count ?: 0)
+        return if (count == 0) null else BotWaits(listed.firstOrNull(), count, allListed = listed.size == count)
     }
 
     /** Waiting count for [profile] on a profile chip without double-counting work + store waits. */

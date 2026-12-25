@@ -52,6 +52,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,6 +68,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.conduit.android.data.AgentPluginRow
 import app.conduit.android.data.CapabilitiesParse
 import app.conduit.android.data.CapabilitySkill
@@ -74,6 +76,7 @@ import app.conduit.android.data.CapabilityToolset
 import app.conduit.android.data.ConnectorServer
 import app.conduit.android.data.tr
 import app.conduit.android.data.trf
+import app.conduit.android.net.SocketState
 import app.conduit.android.net.dashboardErrorMessage
 import app.conduit.android.ui.theme.AccentButtonStyle
 import app.conduit.android.ui.theme.ConduitAccentButton
@@ -119,10 +122,22 @@ private enum class CapabilityTab(
 fun CapabilitiesScreen(connection: ConduitConnection, onBack: () -> Unit) {
     var showHub by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
+    var tab by rememberSaveable { mutableStateOf(CapabilityTab.SKILLS) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val apps = rememberHostedApps(connection)
+    val connectorsTab = remember { ConnectorsTabState() }
+    // Browse Apps (empty) or one app's page (its slug). Saved like the page's own state, so a rotation keeps both.
+    var openApps by rememberSaveable { mutableStateOf<String?>(null) }
     if (showHub) {
         ConduitBackdrop {
             SkillHubScreen(connection, onBack = { showHub = false }, onChanged = { reload += 1 })
         }
+        return
+    }
+    val opened = openApps
+    if (apps != null && opened != null) {
+        val socket by connection.state.collectAsStateWithLifecycle()
+        HostedAppsScreen(apps, connected = socket == SocketState.Open, onBack = { openApps = null }, app = opened.ifEmpty { null })
         return
     }
 
@@ -130,8 +145,6 @@ fun CapabilitiesScreen(connection: ConduitConnection, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val view = LocalView.current
 
-    var tab by remember { mutableStateOf(CapabilityTab.SKILLS) }
-    var query by remember { mutableStateOf("") }
     var skills by remember { mutableStateOf<List<CapabilitySkill>?>(null) }
     var toolsets by remember { mutableStateOf<List<CapabilityToolset>?>(null) }
     var connectors by remember { mutableStateOf<List<ConnectorServer>>(emptyList()) }
@@ -230,6 +243,7 @@ fun CapabilitiesScreen(connection: ConduitConnection, onBack: () -> Unit) {
     }
 
     val trimmedQuery = query.trim()
+    val appsState = apps?.state?.collectAsStateWithLifecycle()?.value ?: HostedAppsState()
 
     ConduitBackdrop {
         Column(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
@@ -258,7 +272,7 @@ fun CapabilitiesScreen(connection: ConduitConnection, onBack: () -> Unit) {
                                 (it.name.contains(trimmedQuery, ignoreCase = true) ||
                                     it.url?.contains(trimmedQuery, ignoreCase = true) == true ||
                                     it.command?.contains(trimmedQuery, ignoreCase = true) == true)
-                        },
+                        } + if (trimmedQuery.isEmpty()) 0 else connectorsTabApps(appsState.snapshot?.apps.orEmpty(), trimmedQuery).size,
                         pluginMatches = plugins.count {
                             trimmedQuery.isNotEmpty() &&
                                 (it.name.contains(trimmedQuery, ignoreCase = true) ||
@@ -336,7 +350,10 @@ fun CapabilitiesScreen(connection: ConduitConnection, onBack: () -> Unit) {
 
                     Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         when {
-                            tab == CapabilityTab.CONNECTORS -> ConnectorsTab(connection, trimmedQuery)
+                            tab == CapabilityTab.CONNECTORS -> ConnectorsTab(
+                                connection, connectorsTab, trimmedQuery, appsState,
+                                onRetryApps = { apps?.reload() }, onOpenApps = { openApps = it.orEmpty() },
+                            )
                             tab == CapabilityTab.PLUGINS -> PluginsTab(connection, trimmedQuery)
                             loadError != null -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 SettingsNoticeBanner(message = loadError.orEmpty(), isError = true)

@@ -124,6 +124,9 @@ object AppearanceSettings {
     /** Settings > Appearance > Avatar shape. */
     var faceStyle: BotFaceStyle by mutableStateOf(BotFaceStyle.Default)
         private set
+    /** Settings > Appearance > Tabs. */
+    var tabs by mutableStateOf(V2TabLayout.standard)
+        private set
     /** What the device is set to, for the System theme; ConduitTheme keeps it current. */
     var systemDark by mutableStateOf(true)
     /** Whether the system asks for increased contrast; ConduitTheme keeps it current. */
@@ -182,6 +185,13 @@ object AppearanceSettings {
         )
         CustomAccentColor.fromHex(prefs.getString(KEY_LAST_CUSTOM, null))?.let { lastCustom = it }
         faceStyle = BotFaceStyle.fromKey(prefs.getString(KEY_FACE, null))
+        // Text only: a value of another type under this key reads as unset.
+        tabs = V2TabLayout.parse(prefs.all[KEY_TABS] as? String)
+    }
+
+    fun setTabs(context: Context, value: V2TabLayout) {
+        tabs = value
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_TABS, value.stored).apply()
     }
 
     fun setPreference(context: Context, value: ThemePreference) {
@@ -219,6 +229,7 @@ object AppearanceSettings {
     private const val KEY_ACCENT = "accentChoice"
     private const val KEY_LAST_CUSTOM = "accentLastCustomColor"
     private const val KEY_FACE = "botFaceStyle"
+    private const val KEY_TABS = "conduit.v2.tabs"
     private const val KEY_CHAT_PREVIEW = "showChatPreview"
     private const val KEY_BACKDROP_DRIFT = "backdropDrift"
 }

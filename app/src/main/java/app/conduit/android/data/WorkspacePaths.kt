@@ -19,6 +19,15 @@ object WorkspacePaths {
     /** Whether [path] is a Windows path, whose backslashes are separators. */
     private fun windows(path: String): Boolean = !(path.startsWith("/") || path.startsWith("~"))
 
+    /**
+     * Whether the plugin reads [path] as it is. It strips white space from both
+     * ends, so a change sent for "a.txt " would land on "a.txt".
+     */
+    fun isExact(path: String): Boolean = path.isNotEmpty() && !stripped(path.first()) && !stripped(path.last())
+
+    /** Python's `str.strip` also takes U+0085, which Kotlin doesn't count as white space. */
+    private fun stripped(char: Char): Boolean = char.isWhitespace() || char == '\u0085'
+
     /** The path with its trailing separators gone, but not below one character. */
     fun normalized(path: String): String {
         val windowsPath = windows(path)

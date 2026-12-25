@@ -66,26 +66,36 @@ class LiveCall internal constructor(
     internal val dashboard: String?,
 ) {
     internal val id: String = UUID.randomUUID().toString()
-    internal val startedAt = System.currentTimeMillis()
-    private val startedTick = SystemClock.elapsedRealtime()
+
+    /** Set once the call begins, after the questions for the microphone and the provider. */
+    internal var startedAt = 0L
+        private set
+    private var startedTick = 0L
+    internal var started by mutableStateOf(false)
+        private set
+
+    internal fun markStarted() {
+        startedAt = System.currentTimeMillis()
+        startedTick = SystemClock.elapsedRealtime()
+        started = true
+    }
 
     /** The chat's profile when the call began: the call is saved there. */
     val profile: String = viewModel.activeProfile
 
     /** Any mode but Classic, whose conversation ends with its sheet, as on iOS. */
-    internal val isLive: Boolean get() = mode != VoiceMode.Classic
+    internal val isLive: Boolean get() = mode.isLive
 
-    /** A running live call goes on without its sheet; one that failed has nothing to go on with. */
-    val canMinimise: Boolean get() = isLive && controller.state !is VoiceState.Failed
+    /** A running live call goes on without its sheet; one that failed or never began has nothing to go on with. */
+    val canMinimise: Boolean get() = isLive && started && controller.state !is VoiceState.Failed
 
     var isMinimised by mutableStateOf(false)
         internal set
-    internal var started = false
 
     /** The picture waiting in the chat that the model already knows of. */
     internal var notedPicture: String? = null
 
-    val elapsedSeconds: Int get() = ((SystemClock.elapsedRealtime() - startedTick) / 1000).toInt()
+    val elapsedSeconds: Int get() = if (started) ((SystemClock.elapsedRealtime() - startedTick) / 1000).toInt() else 0
 
     /** The id that opens the call's chat. */
     val chatId: String get() = viewModel.ids.stored.ifBlank { viewModel.ids.live.orEmpty() }
@@ -156,7 +166,7 @@ interface LiveCallHost {
     fun dashboard(): String?
 
     /** The controller of the chosen voice mode; [earlier] is what a resumed call is told. */
-    fun createCall(viewModel: ChatViewModel, earlier: suspend () -> String): VoiceCall
+    fun createCall(viewModel: ChatViewModel, answered: AnsweredCall?, earlier: suspend () -> String): VoiceCall
 
     /** The conversation owns the microphone and the speaker: wake listening and Read Aloud step aside. */
     fun holdAudio(held: Boolean)
@@ -192,6 +202,10 @@ class LiveCalls(private val host: LiveCallHost) {
 
     /** What follows the running call; all of it stops with the call. */
     private var following: Job? = null
+    private var onScreen = true
+
+    /** Android turned down the call's service, so off screen nothing would show that the microphone is open. */
+    private var serviceRefused = false
     private val watchdog = CallInactivityWatchdog(scope) {
         Log.i(VOICE_LOG_TAG, "ending an unattended call in the background")
         end()
@@ -226,7 +240,7 @@ class LiveCalls(private val host: LiveCallHost) {
             end()
         }
         val resuming = if (answered == null) savedCall(viewModel) else null
-        val controller = host.createCall(viewModel) {
+        val controller = host.createCall(viewModel, answered) {
             resuming?.let { row ->
                 val said = VoiceResumePlan.turns(viewModel.state.value.messages)
                 host.store.resumeContext(row, viewModel.activeProfile, said).instructionBlock()
@@ -248,17 +262,27 @@ class LiveCalls(private val host: LiveCallHost) {
     /** The saved call [viewModel]'s chat is, when voice there can go on with it. */
     fun savedCall(viewModel: ChatViewModel): String? =
         // Local Live's words are the chat's own turns: there is nothing to tell it again (iOS `canResumeVoiceCall`).
-        if (host.prefs.voiceMode.liveProvider == null || !host.prefs.saveVoiceCalls) null
+        if (host.prefs.voiceMode.voiceGoesTo == null || !host.prefs.saveVoiceCalls) null
         else host.store.savedCall(viewModel.trackedSessionIds(), viewModel.activeProfile)
+
+    /** Whether [call] may go on off screen, with its notification. */
+    fun runsOffScreen(call: LiveCall): Boolean = call.isLive || call.answered != null || host.prefs.keepListeningWhenLocked
 
     /** The microphone is allowed: the conversation begins. */
     fun start(call: LiveCall) {
         if (call !== current || call.started) return
-        call.started = true
+        call.markStarted()
         host.store.begin(call.id)
         call.controller.start()
-        if (call.isLive || call.answered != null || host.prefs.keepListeningWhenLocked) host.runInBackground(true)
+        if (runsOffScreen(call)) host.runInBackground(true)
         val job = following ?: return
+        // Taken back in Settings while the call is in its bar: the provider hears nothing more.
+        call.mode.voiceGoesTo?.let { provider ->
+            scope.launch(job) {
+                host.prefs.liveConsent.first { provider !in it }
+                end(call)
+            }
+        }
         // The model can hang up by itself when the user says goodbye.
         scope.launch(job) {
             snapshotFlow { call.controller.isActive }.first { !it }
@@ -277,6 +301,11 @@ class LiveCalls(private val host: LiveCallHost) {
             kept = settled
             call.recording(settledOnly = true)?.let { host.saveScope.launch(disk) { host.store.checkpoint(it) } }
         }
+    }
+
+    /** Runs [work] for [call] whether or not its sheet is up; the call's end cancels it. */
+    fun launchDuring(call: LiveCall, work: suspend () -> Unit) {
+        if (call === current) following?.let { scope.launch(it) { work() } }
     }
 
     fun minimise() {
@@ -313,6 +342,7 @@ class LiveCalls(private val host: LiveCallHost) {
         call.controller.release()
         call.answered?.let(ConduitCallManager::closeVoice)
         host.runInBackground(false)
+        serviceRefused = false
         host.holdAudio(false)
         call.owner?.release()
         // Last: the end may come from one of these jobs.
@@ -320,12 +350,30 @@ class LiveCalls(private val host: LiveCallHost) {
         following = null
     }
 
+    /** [LiveCallService] couldn't start: the call listens only while Conduit is on screen. */
+    fun onServiceRefused() {
+        val call = current ?: return
+        serviceRefused = true
+        if (!onScreen) pauseWithoutService(call)
+    }
+
+    private fun pauseWithoutService(call: LiveCall) {
+        // Android's call system shows an answered call by itself.
+        if (serviceRefused && call.answered?.connection == null) call.controller.pauseMicrophone()
+    }
+
     /** Conduit left the screen, or is back. */
     fun onForegroundChanged(foreground: Boolean) {
+        onScreen = foreground
         val call = current?.takeIf { it.started } ?: return
         if (foreground) {
             watchdog.stop()
+            if (serviceRefused) {
+                serviceRefused = false
+                host.runInBackground(true)
+            }
         } else if (call.isLive) {
+            pauseWithoutService(call)
             // Telecom shows an answered call; any other could be forgotten in a pocket.
             if (call.answered == null) watchdog.watch(call.controller, call.viewModel.state)
         } else if (call.answered == null && !host.prefs.keepListeningWhenLocked) {

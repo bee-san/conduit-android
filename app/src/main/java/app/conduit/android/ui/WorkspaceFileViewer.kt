@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -64,6 +65,8 @@ import kotlinx.coroutines.withContext
  * anyway. When the host cannot be reached, the last copy shows silently
  * rather than an error — the stance the chat copy takes — and only a
  * file with no copy at all reports the failure.
+ *
+ * With [onEdit], a text file offers Edit; [preparingEdit] while its editor loads.
  */
 @Composable
 internal fun WorkspaceFileViewer(
@@ -72,6 +75,8 @@ internal fun WorkspaceFileViewer(
     entry: WorkspaceEntry,
     onClose: () -> Unit,
     cache: WorkspaceTextCache? = null,
+    onEdit: (() -> Unit)? = null,
+    preparingEdit: Boolean = false,
 ) {
     val context = LocalContext.current
     var preview by remember(entry.path) { mutableStateOf<WorkspaceFilePreview?>(null) }
@@ -79,7 +84,7 @@ internal fun WorkspaceFileViewer(
     var loading by remember(entry.path) { mutableStateOf(true) }
     var reload by remember(entry.path) { mutableIntStateOf(0) }
 
-    LaunchedEffect(entry.path, profile, reload) {
+    LaunchedEffect(entry, profile, reload) {
         val store = cache
         // A validated hit renders from disk without asking the host;
         // Refresh (reload > 0) always re-reads.
@@ -162,6 +167,18 @@ internal fun WorkspaceFileViewer(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
                 )
+                if (onEdit != null && preview?.binary == false) {
+                    Box(
+                        modifier = Modifier.size(44.dp).clickable(enabled = !preparingEdit, role = Role.Button, onClick = onEdit),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (preparingEdit) {
+                            CircularProgressIndicator(Modifier.size(18.dp), color = ConduitColors.Accent, strokeWidth = 2.dp)
+                        } else {
+                            Icon(ConduitIcons.Pencil, tr("Edit"), Modifier.size(18.dp), tint = ConduitColors.Accent)
+                        }
+                    }
+                }
                 Box(
                     modifier = Modifier.size(40.dp).clickable { reload += 1 },
                     contentAlignment = Alignment.Center,

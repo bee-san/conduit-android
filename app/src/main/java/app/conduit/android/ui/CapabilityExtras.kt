@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -44,6 +45,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -109,7 +113,7 @@ internal fun HubSkillUpdatesCard(state: HubUpdatesState, updating: Boolean, onUp
     }
 }
 
-/** A tappable card row: title, optional pills, a detail and a trailing slot. */
+/** A tappable card row: a leading slot, title, optional pills, a detail and a trailing slot. */
 @Composable
 internal fun ExtraRow(
     title: String,
@@ -117,6 +121,7 @@ internal fun ExtraRow(
     pills: List<String> = emptyList(),
     detail: String? = null,
     onClick: (() -> Unit)? = null,
+    leading: @Composable (() -> Unit)? = null,
     trailing: @Composable (() -> Unit)? = null,
 ) {
     Row(
@@ -127,6 +132,10 @@ internal fun ExtraRow(
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (leading != null) {
+            leading()
+            Spacer(Modifier.width(12.dp))
+        }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
@@ -165,8 +174,8 @@ private fun Pill(text: String) {
 }
 
 @Composable
-private fun SectionTitle(text: String) {
-    Text(text, color = ConduitColors.TextSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp, start = 4.dp))
+internal fun CapabilitySectionTitle(text: String) {
+    Text(text, color = ConduitColors.TextSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp, start = 4.dp).semantics { heading() })
 }
 
 @Composable
@@ -283,7 +292,7 @@ private fun SkillHubBrowse(connection: ConduitConnection, onBack: () -> Unit, on
                             )
                         }
                         found != null -> {
-                            item { SectionTitle(tr("Results")) }
+                            item { CapabilitySectionTitle(tr("Results")) }
                             items(found.results, key = { it.identifier }) { skill -> HubRowView(skill, snapshot, installed) { onOpen(skill) } }
                             timedOutNote(found, snapshot)?.let { note -> item { Footnote(note) } }
                         }
@@ -298,7 +307,7 @@ private fun SkillHubBrowse(connection: ConduitConnection, onBack: () -> Unit, on
                 }
                 snapshot != null -> {
                     if (snapshot.featured.isNotEmpty()) {
-                        item { SectionTitle(tr("Featured")) }
+                        item { CapabilitySectionTitle(tr("Featured")) }
                         items(snapshot.featured, key = { it.identifier }) { skill -> HubRowView(skill, snapshot, installed) { onOpen(skill) } }
                         item { Footnote(tr("Popular skills from the Hermes Index. Hermes scans each skill before it installs.")) }
                     } else {
@@ -444,7 +453,7 @@ private fun HubSkillDetailScreen(connection: ConduitConnection, skill: HubSkill,
             )
         }
 
-        SectionTitle(tr("Security Scan"))
+        CapabilitySectionTitle(tr("Security Scan"))
         Column(
             Modifier.fillMaxWidth().background(ConduitColors.overlay(0.05f), RoundedCornerShape(16.dp)).padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -480,7 +489,7 @@ private fun HubSkillDetailScreen(connection: ConduitConnection, skill: HubSkill,
             }
         }
 
-        SectionTitle("SKILL.md")
+        CapabilitySectionTitle("SKILL.md")
         Column(
             Modifier.fillMaxWidth().background(ConduitColors.overlay(0.05f), RoundedCornerShape(16.dp)).padding(14.dp),
         ) {
@@ -503,21 +512,37 @@ private fun severityLabel(severity: String): String = when (severity) {
 
 // ---------------------------------------------------------------- Connectors
 
+/** What the Connectors tab has read. Kept while an app's page covers it, since each test starts a server on the host. */
+internal class ConnectorsTabState {
+    var servers by mutableStateOf<List<ConnectorServer>?>(null)
+    var catalog by mutableStateOf<List<ConnectorCatalogEntry>>(emptyList())
+    val probes = mutableStateMapOf<String, ConnectorProbe>()
+    val list = LazyListState()
+}
+
 /**
  * Settings > Skills & tools > Connectors, after iOS `CapabilityConnectorsTab`:
  * the profile's MCP servers (Connected, tested on open; Turned off), and the
- * catalog's Available ones with Install. Not built: a server's own page and
+ * catalog's Available ones with Install, under the hosted [apps] signed in
+ * through Nous Portal, which [onOpenApps] opens (null: all of them). Not built: a server's own page and
  * editor, OAuth sign-in, Add Server by hand, saved keys.
  */
 @Composable
-internal fun ConnectorsTab(connection: ConduitConnection, query: String) {
+internal fun ConnectorsTab(
+    connection: ConduitConnection,
+    kept: ConnectorsTabState,
+    query: String,
+    apps: HostedAppsState,
+    onRetryApps: () -> Unit,
+    onOpenApps: (String?) -> Unit,
+) {
     val scope = rememberCoroutineScope()
-    var servers by remember { mutableStateOf<List<ConnectorServer>?>(null) }
-    var catalog by remember { mutableStateOf<List<ConnectorCatalogEntry>>(emptyList()) }
+    var servers by kept::servers
+    var catalog by kept::catalog
     var error by remember { mutableStateOf<String?>(null) }
     var actionError by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableStateOf(0) }
-    val probes = remember { mutableStateMapOf<String, ConnectorProbe>() }
+    val probes = kept.probes
     val probing = remember { mutableStateMapOf<String, Boolean>() }
     var installing by remember { mutableStateOf<ConnectorCatalogEntry?>(null) }
     var removing by remember { mutableStateOf<ConnectorServer?>(null) }
@@ -553,18 +578,21 @@ internal fun ConnectorsTab(connection: ConduitConnection, query: String) {
     }
 
     val list = servers
-    when {
-        list == null && error != null -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(trf("Could not load connectors: %s", error.orEmpty()), color = ConduitColors.Attention, fontSize = 13.sp)
-            ActionButton(tr("Try Again"), ConduitColors.Accent) { reload += 1 }
-        }
-        list == null -> CapabilityLoadingRow()
-        else -> {
-            val states = list.associate { it.name to ConnectorState.of(it, probes[it.name], probing[it.name] == true) }
-            val groups = ConnectorsParse.groups(list, catalog, states, query)
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(state = kept.list, verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+        hostedAppsSection(apps, query, onRetryApps, onOpenApps)
+        when {
+            list == null && error != null -> item {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(trf("Could not load connectors: %s", error.orEmpty()), color = ConduitColors.Attention, fontSize = 13.sp)
+                    ActionButton(tr("Try Again"), ConduitColors.Accent) { reload += 1 }
+                }
+            }
+            list == null -> item { CapabilityLoadingRow() }
+            else -> {
+                val states = list.associate { it.name to ConnectorState.of(it, probes[it.name], probing[it.name] == true) }
+                val groups = ConnectorsParse.groups(list, catalog, states, query)
                 actionError?.let { msg -> item { Text(msg, color = ConduitColors.Attention, fontSize = 13.sp) } }
-                if (groups.connected.isNotEmpty()) item { SectionTitle(tr("Connected")) }
+                if (groups.connected.isNotEmpty()) item { CapabilitySectionTitle(tr("Connected")) }
                 items(groups.connected, key = { "c-" + it.name }) { server ->
                     ConnectorRow(server, states[server.name], onSwitch = { on ->
                         actionError = null
@@ -582,7 +610,7 @@ internal fun ConnectorsTab(connection: ConduitConnection, query: String) {
                         }
                     }, onRetest = { scope.launch { probe(server.name) } }, onRemove = { removing = server })
                 }
-                if (groups.available.isNotEmpty()) item { SectionTitle(tr("Available")) }
+                if (groups.available.isNotEmpty()) item { CapabilitySectionTitle(tr("Available")) }
                 items(groups.available, key = { "a-" + it.name }) { entry ->
                     ExtraRow(
                         title = entry.name,
@@ -599,7 +627,7 @@ internal fun ConnectorsTab(connection: ConduitConnection, query: String) {
                         },
                     )
                 }
-                if (groups.off.isNotEmpty()) item { SectionTitle(tr("Turned off")) }
+                if (groups.off.isNotEmpty()) item { CapabilitySectionTitle(tr("Turned off")) }
                 items(groups.off, key = { "o-" + it.name }) { server ->
                     ConnectorRow(server, ConnectorState.Off, onSwitch = { on ->
                         actionError = null
@@ -617,7 +645,9 @@ internal fun ConnectorsTab(connection: ConduitConnection, query: String) {
                         }
                     }, onRetest = {}, onRemove = { removing = server })
                 }
-                if (groups.connected.isEmpty() && groups.available.isEmpty() && groups.off.isEmpty()) {
+                if (groups.connected.isEmpty() && groups.available.isEmpty() && groups.off.isEmpty() &&
+                    connectorsTabApps(apps.snapshot?.apps.orEmpty(), query).isEmpty()
+                ) {
                     item {
                         Text(
                             if (query.isEmpty()) tr("No connectors yet") else tr("No matching connectors"),
@@ -826,7 +856,7 @@ internal fun PluginsTab(connection: ConduitConnection, query: String) {
                 if (!canChange) item { Footnote(tr("Hermes installs plugins for the host's default profile. Switch to it to change them.")) }
                 if (needsRestart) item { Footnote(tr("Restart Hermes' gateway for this change to take effect.")) }
                 notice?.let { msg -> item { Text(msg, color = ConduitColors.Attention, fontSize = 13.sp) } }
-                if (installed.isNotEmpty()) item { SectionTitle(tr("Installed")) }
+                if (installed.isNotEmpty()) item { CapabilitySectionTitle(tr("Installed")) }
                 itemsIndexed(installed, key = { index, plugin -> installedPluginKey(index, plugin) }) { _, plugin ->
                     PluginRow(
                         plugin = plugin,
@@ -847,7 +877,7 @@ internal fun PluginsTab(connection: ConduitConnection, query: String) {
                         onRemove = { removing = plugin },
                     )
                 }
-                if (available.isNotEmpty()) item { SectionTitle(tr("Available")) }
+                if (available.isNotEmpty()) item { CapabilitySectionTitle(tr("Available")) }
                 itemsIndexed(available, key = { index, entry -> availablePluginKey(index, entry) }) { _, entry ->
                     ExtraRow(
                         title = entry.displayName,
@@ -1018,7 +1048,16 @@ internal fun ExtraSearchBar(query: String, hint: String, onQuery: (String) -> Un
             )
         }
         if (query.isNotEmpty()) {
-            Text("✕", color = ConduitColors.TextSecondary, fontSize = 15.sp, modifier = Modifier.clickable { onQuery("") }.padding(start = 8.dp))
+            val clear = tr("Clear search")
+            Text(
+                "✕",
+                color = ConduitColors.TextSecondary,
+                fontSize = 15.sp,
+                modifier = Modifier
+                    .clickable(role = Role.Button) { onQuery("") }
+                    .semantics { contentDescription = clear }
+                    .padding(start = 8.dp),
+            )
         }
     }
 }

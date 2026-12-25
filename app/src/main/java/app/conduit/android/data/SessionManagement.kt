@@ -164,6 +164,9 @@ object SessionManagement {
     /** Whether a row is a scheduled (cron) run: Hermes' `source` is `cron` (iOS `SessionSource.cron`). */
     fun isCron(row: SessionSummary): Boolean = row.source?.trim()?.lowercase() == "cron"
 
+    /** Whether a chat can be filed under a category: a scheduled run can't (iOS `canFileChat`). */
+    fun canFile(row: SessionSummary): Boolean = !isCron(row)
+
     /**
      * Whether a row is Pulse's home chat (iOS `isPulseHomeChat`,
      * PulseFeed.swift): the feed's home id on a row of the feed's own
@@ -188,18 +191,34 @@ object SessionManagement {
      * (`Conduit/Views/SidebarView.swift:3090-3127`); Scheduled lists the runs
      * alone; In progress and Done look through both, woven by recency, and
      * keep the chats by their Done mark. A pinned run joins All at the top.
+     * Chosen [sources] list their chats alone, and Scheduled is then one more
+     * source beside them.
      */
     fun filter(
         rows: List<SessionSummary>,
         cronRows: List<SessionSummary>,
         doneIds: Set<String>,
         filter: SessionsFilter,
-    ): List<SessionSummary> = when (filter) {
-        SessionsFilter.All -> (cronRows.filter { it.pinned } + rows).distinctBy { it.id }
-        SessionsFilter.Scheduled -> cronRows
-        SessionsFilter.InProgress -> mergedByRecency(rows, cronRows).filter { it.id !in doneIds }
-        SessionsFilter.Done -> mergedByRecency(rows, cronRows).filter { it.id in doneIds }
+        sources: Set<SessionSource> = emptySet(),
+    ): List<SessionSummary> {
+        val chosen = rows.filter { it.chatSource in sources }
+        val chats = if (sources.isEmpty()) rows else chosen
+        val runs = if (sources.isEmpty()) cronRows else emptyList()
+        return when (filter) {
+            SessionsFilter.All -> (runs.filter { it.pinned } + chats).distinctBy { it.id }
+            SessionsFilter.Scheduled -> mergedByRecency(chosen, cronRows)
+            SessionsFilter.InProgress -> mergedByRecency(chats, runs).filter { it.id !in doneIds }
+            SessionsFilter.Done -> mergedByRecency(chats, runs).filter { it.id in doneIds }
+        }
     }
+
+    /** [rows] without the chats of [hidden] sources. A pinned chat stays, since pinning asks for it. */
+    fun withoutSources(
+        rows: List<SessionSummary>,
+        hidden: Set<SessionSource>,
+        pinnedIds: List<String>,
+    ): List<SessionSummary> =
+        if (hidden.isEmpty()) rows else rows.filter { it.chatSource !in hidden || it.id in pinnedIds }
 
     /**
      * Two lists, each newest first, merged so each keeps its own order; a row

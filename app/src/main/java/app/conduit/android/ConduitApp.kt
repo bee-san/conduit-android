@@ -7,6 +7,8 @@ import android.net.Network
 import android.os.PowerManager
 import android.os.SystemClock
 import java.util.concurrent.atomic.AtomicBoolean
+import app.conduit.android.data.AgentSettingsSync
+import app.conduit.android.data.AgentSettingsTarget
 import app.conduit.android.data.AndroidOutboxStorage
 import app.conduit.android.data.AttachmentStaging
 import app.conduit.android.data.BotPictureStore
@@ -15,12 +17,16 @@ import app.conduit.android.data.BotWorkDiskCache
 import app.conduit.android.data.BotWorkManageAction
 import app.conduit.android.data.BotWorkStore
 import app.conduit.android.data.ChatCache
+import app.conduit.android.data.ChatCategoriesScope
+import app.conduit.android.data.ChatCategoriesStore
 import app.conduit.android.data.Connection
 import app.conduit.android.data.AppLock
 import app.conduit.android.data.CredentialStore
 import app.conduit.android.data.ChatDeviceSettings
+import app.conduit.android.data.DeviceChatCategoriesStorage
 import app.conduit.android.data.CronPins
 import app.conduit.android.data.FeedIcons
+import app.conduit.android.data.FeedOrders
 import app.conduit.android.data.DashboardRegistry
 import app.conduit.android.data.DiagLog
 import app.conduit.android.data.EncryptedCredentialStore
@@ -28,6 +34,7 @@ import app.conduit.android.data.EncryptedRegistryStorage
 import app.conduit.android.data.FeedSource
 import app.conduit.android.data.FeedsStore
 import app.conduit.android.data.HermesInboxStore
+import app.conduit.android.data.HiddenChatSources
 import app.conduit.android.data.ModelPickerPrefs
 import app.conduit.android.data.NeedsYouStore
 import app.conduit.android.data.NotifierPluginCapabilities
@@ -37,6 +44,7 @@ import app.conduit.android.data.InstallationId
 import app.conduit.android.data.PinnedReplies
 import app.conduit.android.data.ReplySpeedSetting
 import app.conduit.android.data.WorkspaceTextCache
+import app.conduit.android.assistant.AssistantActivity
 import app.conduit.android.assistant.AssistantContextStore
 import app.conduit.android.assistant.AssistantPrefs
 import app.conduit.android.data.normalizeDashboardScope
@@ -46,6 +54,7 @@ import app.conduit.android.launch.ChatIndexContext
 import app.conduit.android.launch.ChatShortcutIndexer
 import app.conduit.android.launch.ScreenQuestionStore
 import app.conduit.android.launch.ThingLookupBus
+import app.conduit.android.net.BoundDestinationChangedException
 import app.conduit.android.net.CloudflareAccessHolder
 import app.conduit.android.net.CloudflareAccessInterceptor
 import app.conduit.android.net.CustomHeaderStore
@@ -238,6 +247,10 @@ class ConduitApp : Application() {
     lateinit var feedsStore: FeedsStore
         private set
 
+    /** App-scoped chat categories of the open dashboard, shared with the person's other devices. */
+    lateinit var chatCategories: ChatCategoriesStore
+        private set
+
     @Volatile
     private var lastKnownBotProfiles: List<String> = emptyList()
 
@@ -290,6 +303,8 @@ class ConduitApp : Application() {
     @Volatile private var startedMainActivities: Int = 0
     @Volatile private var mainActivityRotating: Boolean = false
     @Volatile private var resumedActivities: Int = 0
+    @Volatile private var resumedMainActivities: Int = 0
+    @Volatile private var resumedAssistantActivities: Int = 0
 
     fun hasForegroundActivity(): Boolean = startedActivities > 0
 
@@ -298,6 +313,10 @@ class ConduitApp : Application() {
     /** True while [MainActivity] is visible and unlocked (excludes [AssistantActivity] overlay). */
     fun isMainAppInForeground(): Boolean =
         (startedMainActivities > 0 || mainActivityRotating) && !appLock.locked.value
+
+    /** True while [MainActivity] is resumed and unlocked without [AssistantActivity] overlaid. */
+    fun canPromptForUpdates(): Boolean =
+        resumedMainActivities > 0 && resumedAssistantActivities == 0 && !appLock.locked.value
 
     /** This phone's voice choices (Settings > Voice). */
     lateinit var voicePrefs: app.conduit.android.voice.VoicePrefs
@@ -349,6 +368,20 @@ class ConduitApp : Application() {
         )
     }
 
+    /** GPT-Live's host routes for [profile], whose ChatGPT sign-in or API key on the host starts and pays for each call. */
+    fun gptLiveClient(profile: () -> String): app.conduit.android.voice.live.GptLiveClient =
+        app.conduit.android.voice.live.GptLiveClient(
+            request = DashboardRequest { method, path, profile, query, body ->
+                val timeout = if (path == app.conduit.android.voice.live.GptLiveClient.SESSION_PATH) {
+                    app.conduit.android.voice.live.GptLiveClient.SESSION_TIMEOUT_MS
+                } else {
+                    app.conduit.android.voice.live.GptLiveClient.STATUS_TIMEOUT_MS
+                }
+                connection.dashboardPluginRequest(method, path, profile, query, body, callTimeoutMs = timeout)
+            },
+            profile = profile,
+        )
+
     /** The token client for a live provider. */
     fun liveTokens(provider: app.conduit.android.voice.live.DirectLiveProvider) = when (provider) {
         app.conduit.android.voice.live.DirectLiveProvider.Gemini -> geminiLiveTokens
@@ -378,6 +411,7 @@ class ConduitApp : Application() {
             oneshot = { task, instructions, input, profile, maxTokens ->
                 connection.oneshot(task, instructions, input, profile, maxTokens)
             },
+            savesByItself = { voicePrefs.saveVoiceCalls },
         )
     }
 
@@ -495,6 +529,24 @@ class ConduitApp : Application() {
         )
     }
 
+    /** The settings Hermes may ask to change, and the changes that wait for the user. */
+    val agentSettings: AgentSettingsSync by lazy {
+        AgentSettingsSync(
+            context = this, scope = CoroutineScope(appScope.coroutineContext + Dispatchers.Main.immediate),
+            settings = app.conduit.android.voice.voiceAgentSettings(voicePrefs),
+            deviceName = android.os.Build.MODEL.orEmpty(), appVersion = appVersionName(),
+            active = { sharingDestination()?.let { AgentSettingsTarget(it.dashboardId, it.profile) } },
+            host = ::agentSettingsHost,
+        )
+    }
+
+    /** Only while the app is open: a change must not apply, or its Undo run out, with nobody there to see it. */
+    private fun agentSettingsHost(target: AgentSettingsTarget): DashboardRequest? {
+        if (!isMainAppInForeground() || !connection.pluginCapabilities.value.servesConduitSettings) return null
+        val entry = dashboardRegistry.active()?.takeIf { it.signedIn && it.id == target.dashboardId } ?: return null
+        return connection.pinnedPluginClient(entry.baseUrl, null, AGENT_SETTINGS_REQUEST_TIMEOUT_MS, connection.usesConduitProfileParam)
+    }
+
     /** Log to Hermes: sealed inbox queue, sender, and Settings > Shortcuts inbox browser. */
     lateinit var shortcutInbox: ShortcutInboxController
         private set
@@ -564,6 +616,7 @@ class ConduitApp : Application() {
         PinnedReplies.init(this)
         CronPins.init(this)
         FeedIcons.init(this)
+        FeedOrders.init(this)
         voicePrefs = app.conduit.android.voice.VoicePrefs(this)
         assistantPrefs = AssistantPrefs(this)
         readAloud = app.conduit.android.voice.ReadAloudController(this, voicePrefs) { voiceBackend }
@@ -579,6 +632,7 @@ class ConduitApp : Application() {
             context = this,
             scope = appScope,
             currentVersionName = appVersionName(),
+            isAppInForeground = ::canPromptForUpdates,
         )
 
         connection = Connection(
@@ -629,8 +683,40 @@ class ConduitApp : Application() {
             phoneSyncController.forgetDashboard(removed.id)
             ModelPickerPrefs.forgetDashboard(this, removed.id)
             forgetVoiceCalls(removed.id)
+            HiddenChatSources.forgetDashboard(HiddenChatSources.prefs(this), removed.id)
             CustomHeaderStore.shared.forget(removed.baseUrl, remaining = dashboardRegistry.dashboards().map { it.baseUrl })
+            chatCategories.forgetDashboard(removed.id)
+            FeedOrders.forgetDashboard(this, removed.id)
         }
+        chatCategories = ChatCategoriesStore(
+            storage = DeviceChatCategoriesStorage(this),
+            scope = appScope,
+            activeScope = {
+                dashboardRegistry.active()?.let { entry ->
+                    ChatCategoriesScope(entry.id, connection.savedCredentials()?.profile ?: entry.profile)
+                }
+            },
+            request = { scope, method, body ->
+                val dashboard = dashboardRegistry.active()?.takeIf { it.signedIn && it.id == scope.dashboardId }
+                    ?: throw BoundDestinationChangedException()
+                // Until the plugin says how it takes a profile, a request could reach another one's copy.
+                if (connection.pluginCapabilities.value.state == NotifierPluginCapabilities.State.Unknown) {
+                    withTimeoutOrNull(CHAT_CATEGORIES_REQUEST_TIMEOUT_MS) { connection.refreshPluginCapabilities() }
+                }
+                if (connection.pluginCapabilities.value.state == NotifierPluginCapabilities.State.Unknown) {
+                    throw IOException("plugin capabilities unknown")
+                }
+                val client = connection.pinnedPluginClient(
+                    dashboard.baseUrl,
+                    scope.profile,
+                    CHAT_CATEGORIES_REQUEST_TIMEOUT_MS,
+                    connection.usesConduitProfileParam,
+                ) ?: throw BoundDestinationChangedException()
+                client.request(method, ChatCategoriesStore.PATH, scope.profile, emptyList(), body)
+            },
+            installationId = { InstallationId.of(this) },
+            deviceName = android.os.Build.MODEL.orEmpty(),
+        )
 
         // The offline copy lives in the app's files directory, where the
         // system cannot reclaim it; a copy an older build left in the
@@ -872,6 +958,7 @@ class ConduitApp : Application() {
                 readUnreadBotsWork(profiles)
             }
             if (caps.servesShortcutInbox) appScope.launch { shortcutInbox.drainShortcutInbox() }
+            agentSettings.sync()
             // A reconnect forgets the plugin for a moment, which empties the feeds without changing these.
             if (prev != caps || !feedsStore.state.value.supported) feedsStore.sync()
         }
@@ -969,7 +1056,14 @@ class ConduitApp : Application() {
                         sessionIds = connection.sessionAliases(event.sessionId),
                         requestId = event.requestId,
                     )
-                    is StreamEvent.ToolComplete, is StreamEvent.MessageComplete -> phoneSyncController.onTurnFinished()
+                    is StreamEvent.ToolComplete -> {
+                        phoneSyncController.onTurnFinished()
+                        // Hermes just read or asked to change Conduit's settings, in this chat's own profile.
+                        if (event.name.equals(AgentSettingsSync.TOOL, ignoreCase = true)) {
+                            agentSettings.sync(connection.profileFor(event.sessionId))
+                        }
+                    }
+                    is StreamEvent.MessageComplete -> phoneSyncController.onTurnFinished()
                     is StreamEvent.Busy -> if (!event.busy) phoneSyncController.onTurnFinished()
                     else -> Unit
                 }
@@ -1017,6 +1111,7 @@ class ConduitApp : Application() {
             screenQuestions.discardAll()
             ThingLookupBus.consume()
             phoneSyncController.onSignedOut()
+            agentSettings.leave()
             healthController.onDestinationChanged()
             syncOutboxSchedule()
             syncHealthSchedule()
@@ -1034,7 +1129,13 @@ class ConduitApp : Application() {
             syncHealthSchedule()
             syncDirectNotificationRuntime()
             primeBotRosterIfNeeded(currentDashboardScope)
-            if (connection.state.value == SocketState.Open) outboxDrainController.drainNow()
+            chatCategories.onDashboardChanged()
+            // Signing in connects before it gets here and never reports a reconnect,
+            // so what waits for a connection runs now; otherwise `reconnected` runs it.
+            if (connection.state.value == SocketState.Open) {
+                outboxDrainController.drainNow()
+                chatCategories.refresh()
+            }
         }
         connection.onDashboardChanged = {
             lastKnownBotProfiles = emptyList()
@@ -1058,6 +1159,7 @@ class ConduitApp : Application() {
             ThingLookupBus.consume()
             syncDirectNotificationRuntime(checkNow = true)
             primeBotRosterIfNeeded(currentDashboardScope)
+            agentSettings.leave()
             phoneSyncController.onDashboardChanged()
             healthController.onDestinationChanged()
             syncHealthSchedule()
@@ -1066,9 +1168,11 @@ class ConduitApp : Application() {
         }
         connection.onProfileChanged = { profile ->
             hermesInboxStore.onProfileChanged(profile)
+            agentSettings.sync()
             feedsStore.onSourcesChanged()
             endCallOnMain()
             voiceCalls.publish()
+            chatCategories.refresh()
             voiceBackend.onDestinationChanged()
             stopReadAloudOnMain()
             healthController.onDestinationChanged()
@@ -1183,6 +1287,7 @@ class ConduitApp : Application() {
                 outboxDrainController.drainNow()
                 shortcutInbox.drainShortcutInbox()
                 phoneSyncController.onConnected()
+                chatCategories.refresh()
                 liveTurnController.recheckActiveProfiles()
                 primeBotRosterIfNeeded(currentDashboardScope)
             }
@@ -1226,13 +1331,16 @@ class ConduitApp : Application() {
                 if (activity is MainActivity) {
                     val wasRotating = mainActivityRotating
                     mainActivityRotating = false
-                    if (++startedMainActivities == 1 && !wasRotating && !appLock.locked.value) liveTurnController.onForegroundChanged(true)
+                    if (++startedMainActivities == 1 && !wasRotating && !appLock.locked.value) {
+                        liveTurnController.onForegroundChanged(true)
+                        if (resumedAssistantActivities == 0) appUpdater.onAppOpened()
+                    }
                 }
                 if (startedActivities == 1) {
-                    appUpdater.setAppInForeground(true)
-                    appUpdater.onAppOpened()
                     hermesInboxStore.onForegroundChanged(true)
                     liveCalls.onForegroundChanged(true)
+                    // Offline or signed out too: a call that waited a week is deleted here.
+                    appScope.launch(Dispatchers.IO) { runCatching { voiceCalls.prune() } }
                     feedsStore.sync()
                     // A config change recreates the sole activity (stop to
                     // 0, start to 1) without the phone leaving foreground:
@@ -1253,6 +1361,7 @@ class ConduitApp : Application() {
                 locationController.onAppOpened()
                 healthController.onAppOpened()
                 if (!appLock.locked.value) phoneSyncController.onAppOpened()
+                agentSettings.sync()
                 syncDirectNotificationRuntime(checkNow = true)
                 primeBotRosterIfNeeded(currentDashboardScope)
                 if (connection.pluginCapabilities.value.state == NotifierPluginCapabilities.State.Unknown) {
@@ -1264,9 +1373,13 @@ class ConduitApp : Application() {
             override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) {}
             override fun onActivityResumed(activity: android.app.Activity) {
                 resumedActivities += 1
+                if (activity is MainActivity) resumedMainActivities += 1
+                if (activity is AssistantActivity) resumedAssistantActivities += 1
             }
             override fun onActivityPaused(activity: android.app.Activity) {
                 resumedActivities = (resumedActivities - 1).coerceAtLeast(0)
+                if (activity is MainActivity) resumedMainActivities = (resumedMainActivities - 1).coerceAtLeast(0)
+                if (activity is AssistantActivity) resumedAssistantActivities = (resumedAssistantActivities - 1).coerceAtLeast(0)
             }
             override fun onActivityStopped(activity: android.app.Activity) {
                 startedActivities = (startedActivities - 1).coerceAtLeast(0)
@@ -1276,7 +1389,6 @@ class ConduitApp : Application() {
                     if (startedMainActivities == 0 && !mainActivityRotating) liveTurnController.onForegroundChanged(false)
                 }
                 if (startedActivities == 0) {
-                    appUpdater.setAppInForeground(false)
                     hermesInboxStore.onForegroundChanged(false)
                     if (!activity.isChangingConfigurations) liveCalls.onForegroundChanged(false)
                     feedsStore.sync()
@@ -1427,5 +1539,7 @@ class ConduitApp : Application() {
     private companion object {
         const val SHORTCUT_INBOX_REQUEST_TIMEOUT_MS = 20_000L
         const val FEEDS_REQUEST_TIMEOUT_MS = 20_000L
+        const val CHAT_CATEGORIES_REQUEST_TIMEOUT_MS = 20_000L
+        const val AGENT_SETTINGS_REQUEST_TIMEOUT_MS = 20_000L
     }
 }

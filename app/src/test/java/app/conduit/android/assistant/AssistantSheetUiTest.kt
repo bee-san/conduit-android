@@ -5,9 +5,12 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.unit.dp
 import app.conduit.android.data.AppStrings
 import app.conduit.android.data.ChatState
 import app.conduit.android.phone.PhoneAutoAdded
@@ -36,6 +39,8 @@ class AssistantSheetUiTest {
     private val scrimMatcher = SemanticsMatcher("has Close assistant click label") {
         it.config.getOrElseNullable(SemanticsActions.OnClick) { null }?.label == "Close assistant"
     }
+
+    private val polite = SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
 
     @Before fun setUp() { AppStrings.resolver = null; LiquidOrbFramePolicy.isHeldStillForTests = true; OrbClock.isHeldStillForTests = true }
     @After fun tearDown() { AppStrings.resolver = null; LiquidOrbFramePolicy.isHeldStillForTests = false; OrbClock.isHeldStillForTests = false }
@@ -90,9 +95,10 @@ class AssistantSheetUiTest {
     }
 
     @Test fun `unbounded dictation stage shows conversation chips above chat orb controls and swipe up`() {
-        var micToggles = 0; var interrupts = 0; var liveClicks = 0; var openConduitClicks = 0
+        var micToggles = 0; var speechToggles = 0; var liveClicks = 0; var openConduitClicks = 0
         var attachShot by mutableStateOf(false); var attachText by mutableStateOf(false)
         var phase by mutableStateOf<AssistantDictationPhase>(AssistantDictationPhase.Listening)
+        var speech by mutableStateOf(AssistantSpeech.State.None)
 
         setOverlay(onSwipeUp = { openConduitClicks++ }) {
             AssistantReadyStage(
@@ -105,11 +111,11 @@ class AssistantSheetUiTest {
                         ),
                     ),
                     dictationPhase = phase, isListeningReady = true, micLevel = 0.4f, liveTranscript = "What about next week?",
-                    reduceMotion = true, canAttachScreenshot = true, canAttachText = true, attachScreenshot = attachShot, attachText = attachText,
+                    reduceMotion = true, canAttachScreenshot = true, canAttachText = true, attachScreenshot = attachShot, attachText = attachText, speech = speech,
                 ),
                 actions = AssistantStageActions(
                     onToggleScreenshot = { attachShot = !attachShot }, onToggleText = { attachText = !attachText },
-                    onToggleMic = { micToggles++ }, onInterruptSpeech = { interrupts++ },
+                    onToggleMic = { micToggles++ }, onToggleSpeech = { speechToggles++ },
                     onOpenLiveCall = { liveClicks++ }, onOpenInConduit = { openConduitClicks++ },
                 ),
             )
@@ -128,12 +134,19 @@ class AssistantSheetUiTest {
         composeRule.onNodeWithContentDescription("Open live call in Conduit").assertIsDisplayed().performClick()
         assertEquals(1, liveClicks)
 
-        phase = AssistantDictationPhase.Speaking
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Hermes is speaking · Mic muted").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Unmute microphone").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Interrupt").assertIsDisplayed().performClick()
-        assertEquals(1, interrupts)
+        phase = AssistantDictationPhase.Speaking; speech = AssistantSpeech.State.Playing
+        composeRule.onNodeWithText("Speaking · Tap to pause").assertIsDisplayed().assert(polite.not())
+        composeRule.onNodeWithContentDescription("Talk").assertIsDisplayed().performClick(); assertEquals(2, micToggles)
+        composeRule.onNodeWithContentDescription("Pause reading response").assertIsDisplayed().performClick(); assertEquals(1, speechToggles)
+
+        speech = AssistantSpeech.State.Paused
+        composeRule.onNodeWithText("Paused · Tap to resume").assertIsDisplayed().assert(polite)
+        composeRule.onNodeWithContentDescription("Resume reading response").performClick(); assertEquals(2, speechToggles)
+
+        phase = AssistantDictationPhase.Listening
+        composeRule.onNodeWithText("Listening · Tap to resume reply").assertIsDisplayed().assert(polite.not())
+        composeRule.onNodeWithText("Listening").assertIsDisplayed(); composeRule.onNodeWithContentDescription("Stop listening").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Resume reading response").performClick(); assertEquals(3, speechToggles)
 
         composeRule.onNodeWithText("Swipe up to open in Conduit").assertIsDisplayed().performClick()
         assertEquals(1, openConduitClicks)
@@ -143,7 +156,8 @@ class AssistantSheetUiTest {
     }
 
     @Test fun `unbounded keyboard stage renders conversation chips composer and voice switch`() {
-        var voiceClicks = 0; var submitClicks = 0
+        var voiceClicks = 0; var submitClicks = 0; var speechToggles = 0
+        var speech by mutableStateOf(AssistantSpeech.State.None)
         setOverlay {
             AssistantReadyStage(
                 state = AssistantStageState(
@@ -154,11 +168,11 @@ class AssistantSheetUiTest {
                             ChatMessage(id = "a1", role = MessageRole.Assistant, text = "Here is the answer."),
                         ),
                     ),
-                    reduceMotion = true, canAttachScreenshot = true, canAttachText = true, draft = "Follow up",
+                    reduceMotion = true, canAttachScreenshot = true, canAttachText = true, draft = "Follow up", speech = speech,
                 ),
                 actions = AssistantStageActions(
                     onModeChange = { if (it == AssistantMode.Voice) voiceClicks++ },
-                    onSubmitTyped = { submitClicks++ },
+                    onSubmitTyped = { submitClicks++ }, onToggleSpeech = { speechToggles++ },
                 ),
             )
         }
@@ -169,6 +183,16 @@ class AssistantSheetUiTest {
         assertEquals(1, submitClicks)
         composeRule.onNodeWithContentDescription("Voice").assertIsDisplayed().performClick()
         assertEquals(1, voiceClicks)
+
+        composeRule.onNodeWithContentDescription("Pause reading response").assertDoesNotExist()
+        speech = AssistantSpeech.State.Playing
+        composeRule.onNodeWithText("Speaking · Tap to pause").assertIsDisplayed().performTouchInput { click() }
+        composeRule.onNodeWithContentDescription("Pause reading response").assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp).performClick()
+        assertEquals(2, speechToggles)
+        speech = AssistantSpeech.State.Paused
+        composeRule.onNodeWithText("Paused · Tap to resume").assertIsDisplayed().assert(polite)
+        composeRule.onNodeWithContentDescription("Resume reading response").assertIsDisplayed()
+        listOf("Follow up", "Quick question", "Here is the answer.").forEach { composeRule.onNodeWithText(it).assertIsDisplayed() }
     }
 
     @Test fun `trigger frame sweeps full screen with RTL symmetry and collapses under Reduce Motion`() {

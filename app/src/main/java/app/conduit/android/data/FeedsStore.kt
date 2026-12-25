@@ -31,6 +31,8 @@ data class FeedsState(
     /** Profiles whose last read failed, with why. Their earlier rows stay. */
     val failed: Map<String, String> = emptyMap(),
     val answered: Set<String> = emptySet(),
+    /** Each profile's newest unread critical report, where [FeedsStore.readCritical] was asked for it. */
+    val criticals: Map<String, FeedReportRow> = emptyMap(),
 ) {
     /** What All unread counts: every feed's unread but a muted one's. */
     val unread: Int get() = rows.filterNot { it.feed.muted }.sumOf { it.feed.unread }
@@ -43,6 +45,14 @@ data class FeedsState(
     /** Every profile has answered, and none has a feed. */
     val isEmpty: Boolean
         get() = supported && rows.isEmpty() && failed.isEmpty() && sources.isNotEmpty() && sources.all { it.profile in answered }
+
+    /** A profile's unmuted feeds with critical reports to read. */
+    fun criticalFeeds(profile: String): List<FeedRow> =
+        rows.filter { it.source.profile.equals(profile, ignoreCase = true) && !it.feed.muted && it.feed.criticalUnread > 0 }
+
+    /** The report [criticalFeeds] stand for; null once it is read or its feed muted. */
+    fun critical(profile: String): FeedReportRow? =
+        criticals[profile]?.takeIf { row -> !row.report.read && criticalFeeds(profile).any { it.feed.id == row.report.feedId } }
 
     fun row(profile: String, feedId: String?): FeedRow? =
         rows.firstOrNull { it.source.profile == profile && it.feed.id == feedId }
@@ -195,6 +205,40 @@ class FeedsStore(
         }
     }
 
+    /**
+     * Reads the profile's newest unread critical report into [FeedsState.criticals]: a listing only
+     * counts them. False when it couldn't be read; the one known before stays.
+     */
+    suspend fun readCritical(profile: String): Boolean {
+        val id = _state.value.dashboardId
+        val source = _state.value.criticalFeeds(profile).firstOrNull()?.source?.profile ?: return true
+        val newest = try {
+            api(id).reports(source, FeedReportsFilter(unread = true, severity = FeedSeverity.CRITICAL), limit = 1).reports.firstOrNull()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return false
+        }
+        synchronized(lock) {
+            val state = _state.value
+            if (state.dashboardId != id) return true
+            val row = newest?.let { report -> marksInFlight().fold(FeedReportRow(source, report)) { row, mark -> mark.applyTo(row) } }
+            _state.value = state.copy(criticals = if (row == null) state.criticals - profile else state.criticals + (profile to row))
+        }
+        return true
+    }
+
+    /** Tells every list of reports, and the critical ones kept here while they are [dashboard]'s. */
+    private suspend fun announce(dashboard: String?, mark: FeedMark) {
+        synchronized(lock) {
+            val state = _state.value
+            if (state.dashboardId == dashboard) {
+                _state.value = state.copy(criticals = state.criticals.mapValues { (_, row) -> mark.applyTo(row) })
+            }
+        }
+        _marks.emit(mark)
+    }
+
     private inline fun update(reading: Int, change: (FeedsState) -> FeedsState) = synchronized(lock) {
         if (reading == generation) _state.value = change(_state.value)
     }
@@ -210,7 +254,7 @@ class FeedsStore(
         synchronized(lock) {
             pendingMarks[row.key] = PendingMark(token, pendingMarks[row.key]?.onHost ?: row, read)
         }
-        _marks.emit(FeedMark.One(row.key, read))
+        announce(dashboard, FeedMark.One(row.key, read))
         // In the store's scope: leaving the page doesn't leave the mark half done.
         return scope.async { sendMark(dashboard, row, read, token) }.await().also { scope.launch { refresh() } }
     }
@@ -232,7 +276,7 @@ class FeedsStore(
             if (pending.token == token) pendingMarks.remove(row.key) else pendingMarks[row.key] = pending.copy(onHost = now)
             now.report.read.takeIf { !sent && pending.token == token }
         }
-        if (hostHas != null) _marks.emit(FeedMark.One(row.key, hostHas))
+        if (hostHas != null) announce(dashboard, FeedMark.One(row.key, hostHas))
         return sent
     }
 
@@ -245,9 +289,9 @@ class FeedsStore(
                     api(dashboard).readAll(profile, feed, upTo)
                     val all = FeedMark.UpTo(profile, feed, upTo)
                     synchronized(lock) { pendingMarks.replaceAll { _, mark -> mark.copy(onHost = all.applyTo(mark.onHost)) } }
-                    _marks.emit(all)
+                    announce(dashboard, all)
                     // One made meanwhile is sent next, so it still stands.
-                    marksInFlight().forEach { _marks.emit(it) }
+                    marksInFlight().forEach { announce(dashboard, it) }
                     true
                 } catch (e: CancellationException) {
                     throw e

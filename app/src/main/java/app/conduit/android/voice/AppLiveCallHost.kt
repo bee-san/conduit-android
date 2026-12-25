@@ -1,6 +1,7 @@
 package app.conduit.android.voice
 
 import app.conduit.android.ConduitApp
+import app.conduit.android.calls.AnsweredCall
 import app.conduit.android.ui.ChatViewModel
 import app.conduit.android.ui.VoiceLaunch
 import app.conduit.android.ui.createVoiceCall
@@ -13,7 +14,7 @@ class AppLiveCallHost(private val app: ConduitApp) : LiveCallHost {
 
     override fun dashboard(): String? = app.dashboardRegistry.activeId()
 
-    override fun createCall(viewModel: ChatViewModel, earlier: suspend () -> String): VoiceCall = createVoiceCall(
+    override fun createCall(viewModel: ChatViewModel, answered: AnsweredCall?, earlier: suspend () -> String): VoiceCall = createVoiceCall(
         app, app, viewModel,
         // The picture waiting in the call's chat (Ask Hermes About Screen).
         pendingPictureKind = {
@@ -22,6 +23,7 @@ class AppLiveCallHost(private val app: ConduitApp) : LiveCallHost {
             app.screenQuestions.pendingScreenshots.value
                 .lastOrNull { it.dashboardId == dashboard && it.sessionId in ids }?.kind
         },
+        answeredCall = answered,
         earlierConversation = earlier,
         keepsListening = { app.voicePrefs.keepListeningWhenLocked && !app.hasForegroundActivity() },
     )

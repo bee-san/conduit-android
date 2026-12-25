@@ -141,6 +141,8 @@ headers** on the sign-in screen, or later under **Settings > Connection**
   token instead when Hermes offers it (`HERMES_DASHBOARD_SESSION_TOKEN`).
   If that token is refused, the message names the proxy as well, since either
   may have refused it.
+- If the proxy refuses the very first request, for example because the header
+  is missing or wrong, Conduit says that the server refused this device.
 - Values are hidden until you show them, stored encrypted on this device and
   left out of backups. **Sign Out** keeps them; **Remove** forgets them unless
   another saved dashboard is on the same server.
@@ -174,7 +176,9 @@ minutes. The sign-ins are sealed on the device that sends them and pass
 through the mailbox the code names, which can't read them. Both screens show
 the same four words to compare. A code whose mailbox isn't `https` is
 refused, and a Cloudflare Access service token goes along only for a
-dashboard on `https`, in both directions.
+dashboard on `https`, in both directions. Pair a Computer also sends that
+dashboard's extra headers (above), so the computer gets past the same proxy;
+Sign In from Your Computer doesn't take any.
 
 - **Pair a Computer** (**Settings > Connection** or **Settings > Conduit for
   desktop**) sends the phone's sign-ins to the computer. Choose **Pair with
@@ -204,6 +208,18 @@ with biometrics or your device credential. One unlock per launch covers
 every saved dashboard and holds while the app keeps running, even after a
 long spell in the background; the next cold launch asks again. The lock
 screen also offers Sign Out, which ends the saved sign-in it was guarding.
+
+## Tabs
+
+The bottom bar starts as Bots, Chats, Tasks and Settings. **Settings >
+Appearance > Edit Tabs** reorders them, hides the ones you don't use, and adds
+Pulse, Artifacts or Inbox as tabs. Conduit opens on the first tab, and Back
+from another tab returns to it. Chats and Settings can't be hidden, and the bar
+holds up to five tabs. Where a dashboard has no Inbox, its tab stays out. The
+choice is kept on this device. Unlike iOS it isn't synced, there is no Places
+tab, and Live Pages, Studio and Code can't be tabs. The Inbox tab's dot is
+amber (your accent colour) for unread reports and red while a critical one is
+unread; screen readers say which.
 
 ## Entry surfaces: deep links, share sheet, shortcuts, widget, QR
 
@@ -255,6 +271,9 @@ half-applied. Scheme and host matching is case-insensitive for the
   30-second expiry, and unknown, ambiguous, or failed requests show a toast.
 - **`conduit://new`** — a plain new chat. It maps onto the widget `newChat`
   action; no query parameters are read.
+- **`conduit://settings/voice`** — opens Voice settings. Works only when
+  tapped inside a chat (from the assistant overlay it opens Conduit first):
+  Hermes gives it when it may not change settings.
 
 ### Share sheet
 
@@ -284,7 +303,8 @@ bot chats. The index reserves up to two slots for bots (one on a three-slot
 launcher) so high chat volume does not crowd them out, updates on a
 2-second debounce as pins, titles, bot rosters, sign-ins, or dashboards
 change, and removes stale entries when chats are deleted or archived or the
-dashboard/sign-in changes. When the active saved sign-in requires
+dashboard/sign-in changes. Chats from sources that **Show in Chats** hides are
+left out, unless they are pinned. When the active saved sign-in requires
 biometrics (App Lock), chat indexing is skipped and any previously indexed
 chat shortcuts are cleared so chat titles do not appear on the launcher.
 Indexed chats publish as long-lived dynamic shortcuts bound to the
@@ -397,10 +417,11 @@ form, and the outcome.
 **Ask Hermes about screen.** Pull down Quick Settings and tap **Ask about
 screen** (you can add it in one tap on Android 13+ from **Settings > On this
 device > Ask Hermes About Screen** or **Settings > Voice > Ask Hermes About
-Screen**). After Android's one-shot screen-capture consent, Conduit captures a
-single frame via a short-lived `mediaProjection` foreground service, strips
-display row-stride padding, stages a lossless PNG, and tears down the
-projection immediately (respecting `FLAG_SECURE` windows without workarounds).
+Screen**). After Android's one-shot screen-capture consent (always for the
+whole screen, never for one app), Conduit captures a single frame via a
+short-lived `mediaProjection` foreground service, strips display row-stride
+padding, stages a lossless PNG, and tears down the projection immediately
+(respecting `FLAG_SECURE` windows without workarounds).
 External callers can also launch `app.conduit.android.action.ASK_ABOUT_SCREEN`
 with an external `content://` image URI (`EXTRA_STREAM`, `ClipData`, or
 `intent.data`) or trigger capture, plus optional `extra_question` and
@@ -411,11 +432,13 @@ dashboard-scoped pending screenshot (up to 4 chats in memory, cleared on
 sign-out and dashboard switches) ready to attach to the next turn sent in that
 chat, typed or spoken. A recent-chat policy joins the open chat within 5
 minutes of leaving Conduit (or after 5 seconds on screen, or during an active
-voice call) and opens a fresh chat otherwise, parking the screenshot offline
-until Hermes reconnects. In both the composer and the voice sheet (`Asking
-about this screenshot`), you can remove the screenshot (deleting the staged
-file) or tap **New Chat** to move it — along with any typed draft or active
-voice session — into a fresh chat; live voice models are instructed to
+voice call) and opens a fresh chat otherwise. While Hermes can't be reached or
+Conduit waits for its unlock, the screenshot is kept (a banner says so if
+Hermes stays away); after 30 seconds it no longer opens voice or sends a
+question, but waits in the composer, below any draft there. In both the composer and the voice sheet
+(`Asking about this screenshot`), you can remove the screenshot (deleting the
+staged file) or tap **New Chat** to move it — along with any typed draft or
+active voice session — into a fresh chat; live voice models are instructed to
 delegate screen questions via `ask_thread`. The Settings setup page also shows
 when the action was **Last used**.
 
@@ -501,7 +524,10 @@ camera, microphone and location with Chrome's permission prompts. The
 service worker keeps the page (and any CDN scripts, styles, fonts and
 images it loaded) cached, so an installed app opens even when Conduit isn't
 running; while Conduit is running it loads the latest version, and
-`hermes.ask` works. Offline, the cached copy opens for 14 days after Conduit
+`hermes.ask` works. A new version of the app, or of the worker itself,
+reloads an open copy once, so it never stays on stale HTML. If Conduit is
+busy or answers with a server error, the cached page opens instead. Offline,
+the cached copy opens for 14 days after Conduit
 last served it, then asks for Conduit. Removing the app makes the server
 answer `410 Gone` the next time the installed copy opens with Conduit
 running: that page clears the copy's `localStorage`, `sessionStorage` and
@@ -711,6 +737,8 @@ app, MCP server, plugin or skill.
   Conduit tells Hermes to check the account right away. **Try Again** asks for a
   new page when the old one failed or expired, and **Skip** leaves that app out
   while the others go on.
+- When Hermes suggests apps, **Browse Apps** opens the apps page with the
+  suggested ones first.
 - An install or a server's setup shows the keys it asks for, what an MCP server
   runs or contacts, and a catalog item's tier and security scan, with
   **Install** (or **Connect**, **Turn on**, **Turn off**, **Remove**) and
@@ -744,6 +772,25 @@ one provider, tap a provider's header to fold its models. Search matches every
 word against model and provider names, and looks inside folded providers too.
 Pins, recents, and folded providers are kept on the device per dashboard, and
 are forgotten when the dashboard is removed.
+
+### Goal, loop and heartbeat above the composer
+
+A chat with a standing goal, loop or heartbeat shows each one above the
+composer: how far the goal is (`turn 3 of 20`), how often the loop or heartbeat
+runs, what it is for, and a loop's end condition. Set them with `/goal` (`/goal
+add` for an extra criterion) and `/loop`; Hermes runs both. The ⋯ menu on a row
+pauses or resumes it, takes off a goal's extra criteria one by one, or ends it.
+Ending one, or removing every criterion, asks first. Hermes' answer shows under
+the rows for a few seconds; a refusal stays until the next action. Changes made
+on another device show up by themselves. The menus are off while Conduit is
+reconnecting. The rows step aside while an approval waits or `/` or `@`
+suggestions are open, and on a phone held sideways while the keyboard is up.
+
+Three things differ from iOS. Resuming a goal also sends the turn Hermes hands
+back, so the goal goes on at once (after the reply that is running, if there is
+one). A loop that sets its own pace shows the pace it has now, and a loop
+started with `--times` counts to that number. A Hermes without
+`session.control.read` shows no rows; the commands still work.
 
 ### In-chat notices
 
@@ -884,6 +931,18 @@ scheduled jobs' list.
   are. Past eight feeds a search field finds one by name, group or profile. A
   profile that can't be read is named with **Try Again** while the others stay,
   even when no feed has been read yet.
+- **Your own order:** **Reorder**, beside **New Feed**, puts pinned feeds,
+  folders (your groups), the feeds inside each folder and the feeds in none in
+  the order you want: drag a row by its handle, or tap the handle for Move to
+  top, up, down and bottom. Tap a folder to open it in place and arrange its
+  feeds; one folder is open at a time, and dragging a folder closes it. A feed
+  stays inside its folder. A list you arranged keeps that order, unread or
+  not; the others stay unread first, then by name, with folders A to Z. New
+  feeds and folders come after the arranged ones. Folders are matched by name,
+  so one under a new name is a new folder. **Reset to automatic order** undoes
+  all of it. Muted feeds stay at the bottom and search is unchanged. The order
+  is kept on this phone for each dashboard, not synced. iOS can't reorder its
+  Inbox.
 - **Telling feeds apart:** In the mailbox and in **All unread** each feed has an
   icon and a colour (eight, so more feeds than that share some). The icon is
   suggested by the feed's name, then its folder (in English: Transactions gets a
@@ -956,7 +1015,7 @@ managing Links with friends' Conduits, sending or drafting invites from
 Android, per-room pictures, reading room pictures back, and Hermes' own
 native room-attachment route (the plugin route is used for every upload).
 
-### Workspace files (read-only)
+### Workspace files
 
 The Folder/workspace browser reads one root at a time through the host
 plugin's tree (`/api/plugins/conduit_push/workspace/…`), falling back to
@@ -966,9 +1025,44 @@ and any other text with line numbers; pictures open in the picture
 viewer; a file the host calls binary says so. Opened files are cached on
 this device: a reopen is validated against the listing, Refresh re-reads
 anyway, and when the host cannot be reached the last copy shows silently
-(only a file with no cached copy reports the failure). The screen is
-**read-only** in this port: there is no create, rename, move, upload,
-delete, or search.
+(only a file with no cached copy reports the failure).
+
+When the host plugin serves the folder, you can also change it:
+
+- **+** makes a New Folder or New File in the folder the breadcrumb ends
+  in. A new file opens in the editor.
+- A long press on a row, or its **⋯** button, offers **Rename** and
+  **Delete**. A delete is permanent and takes a folder's whole contents,
+  including files Conduit doesn't list, so it always asks first.
+- **Edit** in the file viewer opens a plain text editor. It takes UTF-8
+  files up to 256 KB with one kind of line ending, and keeps the file's
+  line endings and byte order mark.
+
+A save never silently replaces someone else's edit. If the file changed on
+the host after you opened it, Conduit asks whether to replace it or keep
+editing. It compares the text right before saving, and the host compares the
+date. On an SSH profile dates have whole seconds only, so an edit that lands
+between those two checks can go unnoticed. A change without a clear answer
+from the host is never sent again on its own: Conduit reads the folder or
+file again and says what it found.
+
+A draft survives rotation and a screen opened on top, and always saves to
+the dashboard it was opened from. It does **not** survive Android ending the
+app's process, or switching dashboard in Settings.
+
+Files and folders whose path starts or ends with a space can only be read,
+because the plugin strips those spaces and would change another file. Before
+it makes, renames or deletes anything, Conduit checks how the host reads the
+path, and sends nothing when it leads elsewhere: the host could change what a
+link points to. So links can't be renamed or deleted here, except a link to a
+folder on an SSH profile, where only the link itself changes. A link to a file
+inside the open folder can be edited when the files are on the Hermes host
+itself: the save goes into the linked file and the link stays. On an SSH
+profile, or when it leads outside the folder, it can only be read. With Hermes' own
+listing (no plugin) nothing can be changed. **Not ported**: moving to another
+folder, upload, duplicate and copy/paste, search, file
+tabs, syntax colours, the Markdown toolbar, hiding configuration values, and
+editing from Artifacts or chat cards.
 
 ### Artifacts
 
@@ -984,10 +1078,14 @@ of each file) are **not ported**.
 Ask Hermes for a page you'll come back to (a tracker, a checklist, a
 calculator) and it publishes one with `conduit_page_publish`. The page draws
 in the reply that shows it (`::page{id="…"}`), and **Open** draws it full
-screen. The Live Pages button on the Artifacts screen lists every page of the
-profile; tap one to open its newest version, pick an older one from its
-**Version** menu, or delete it from the host. Reading a reply aloud skips
-the line that draws a page.
+screen. There, **Version** goes back to an older version, and **More** has
+**Reload**, **Share** (the page as an HTML file) and **All Live Pages**. A
+reload that fails keeps the copy on screen and says why. The Live Pages
+button on the Artifacts screen lists every page of the profile and of your
+other bots, each under its bot's name, the one updated last first. Search it by
+title, description or bot, tap a page to open its newest version, pick an
+older one from its **Version** menu, or delete it from the host. Reading a
+reply aloud skips the line that draws a page.
 
 What you enter is saved on the host through `window.hermes.storage`, so it is
 there next time and on your other Conduits, and Hermes can read it. A page
@@ -996,33 +1094,66 @@ no messages to Hermes; storage is its only extra. An older version, or
 one a reply names, is read-only: it shows the page's saved data but can't
 change it. Needs a Conduit plugin with the `pages` capability.
 
+### Moving bot pictures
+
+**Choose GIF or Video** in New Bot and Edit Bot takes a GIF, an animated PNG or
+a video from the system photo picker and turns it, on the phone, into a looping
+square animated PNG, which Hermes stores and syncs like any picture. It keeps
+the frames that start in the first 3 seconds, at most 36 of them and 1.5 MB,
+without sound. **Save** and
+the other picture buttons wait while it is prepared, and leaving the editor
+stops the work. A still picked there is used as a photo. Animated WebP, HEIF
+and AVIF are refused. **Choose Photo** still keeps only a GIF's first frame.
+
+The picture moves on Bots Home's portraits, in the bot overview's header and in
+the editor. Lists, chats, pickers, notifications, widgets and shortcuts show its
+first frame. It stays still with animations removed, in Battery Saver, when the
+phone is hot, and out of view; the portraits also stop under an open overview.
+
 ### Bots Home with one bot
 
 With one bot showing in the grid layout and no categories (other bots may be
-hidden), Bots Home is that bot's own page: its portrait, an Ask field, its last
-reply and up to three rows of its open work. What you type in **Ask** is sent in
+hidden), Bots Home is that bot's own page: its portrait, its last reply, an Ask
+field, what needs you, a few chats and its open work. What you type in **Ask** is sent in
 the bot's chat, which opens, and leaves that chat's own draft alone. While a turn
 is running it goes as the next one. If you leave Bots Home before the chat is
 found, nothing is sent and the words stay in the field; if you leave the chat
 while it is still opening, they are sent in the background. A slash command waits in the chat's composer
 instead. If the chat can't be looked up, or there is no connection, nothing is
-sent and the words stay in the field. **Last reply** is the newest thing the bot
+sent and the words stay in the field. The **last reply**, beside the portrait, is the newest thing the bot
 itself said in that chat, read from its history: scheduled reports, tool steps
 and your own messages are passed over. It shows once connected, and not at all
-when there is no reply. Under them, **Chats** lists up to
+when there is no reply. On a phone it also makes way while a row below needs you.
+
+Two rows can show under Ask, and neither is there when it has nothing to say:
+
+- **Needs you:** the newest question or approval the bot is waiting on, with its
+  chat's name. A tap opens that chat, room or workstream. With several waiting,
+  the row counts the rest and opens the list of them, or the one it names when
+  an older plugin only counts the others. The portrait keeps its
+  ring and leaves the count to the row.
+- **Critical:** the bot's newest unread critical report from an Inbox feed that
+  isn't muted. A tap opens the report. Everything else stays behind the Inbox dot.
+
+**Chats** lists up to
 three chats to pick up again, whatever filter the Chats tab has: pinned chats
 in their order (a pinned scheduled run too), then the newest ones not marked
-Done. A tap opens the chat, and **Show All** opens the Chats tab. The section
-shows only while Chats is on that bot's profile and has a chat to list. Done
-marks come from Hermes, so a chat marked Done can show there until the
-connection is up.
+Done. Chats from sources that Show in Chats hides are left out. A tap opens the
+chat, and **Show All** opens the Chats tab. The section shows only while Chats
+is on that bot's profile and has a chat to list. Done marks come from Hermes,
+so a chat marked Done can show there until the connection is up.
 
 While Chats shows and the page is at least 600dp wide inside its margins, as on
-an unfolded foldable, the bot's work and chats sit beside its portrait instead
-of under it. Large text keeps one column.
+an unfolded foldable, the page has two sides: the portrait, last reply and Ask
+on one, and what needs you, chats and work on the other. Large text keeps one
+column.
 
-The Chats section and the two columns are Android only: iOS shows the bot's
-work there and not its chats.
+**Work** comes after the chats, up to three rows of it. In one column it folds
+into a line with how much is active and the first one's name; a tap opens it.
+With no chats to show, or on a wide screen, it is open.
+
+The two rows, the Chats section, folded work and the two columns are Android
+only: iOS shows the bot's work there and not its chats.
 
 ### Bots before the connection is up
 
@@ -1042,6 +1173,67 @@ A cold launch shows the profile's last saved chat list, with its Pinned
 section, until Hermes sends the live one. If Hermes answers with an error, the
 saved list and pins stay on screen and the error shows. The next successful load
 replaces them, so a chat unpinned on another device leaves Pinned then.
+
+### Chat categories
+
+Touch and hold a chat (or open its ⋯ menu) and pick **Category** to file it
+under a name of your own, such as Work or Home. Once a chat is filed, the Chats
+list has a heading for each category:
+
+- Pinned comes first, then every chat active today, filed or not, then the
+  headings with their older chats, then the older chats in no category by day.
+  A filed chat active today, or found by a search or a filter, shows its
+  category's name. One in Pinned doesn't, as on iOS.
+- A heading lists its newest five chats until **Show more**, and folds. What it
+  hides still shows: a dot for an unread chat, a count for chats waiting for
+  you.
+- Its ⋯ menu renames, moves or deletes it. Deleting a category keeps its chats.
+  **Manage Categories…** lists every category, also those without a heading (of
+  pinned, archived or another profile's chats).
+- Filing a pinned chat unpins it, and a notice says so. Scheduled runs can't be
+  filed. A search or a filter lists by day, without headings; a choice under
+  **Sources** alone keeps them.
+
+A category exists while a chat is in it. Names, order and filings are shared
+with Conduit on your other devices through the Conduit plugin's preferences on
+your Hermes host (key `chats.categories`). They sync on signing in, on
+connecting, on a profile switch, on a pull to refresh and a second after a
+change here. Changes made on two devices are merged chat by chat; if both moved
+the same chat, the phone that syncs last wins. Without the plugin, or offline,
+they stay on this phone and go with the next sync. Which headings are folded
+stays on each device. The host keeps at most 16 KB of filings (some 400 chats);
+past that they stay on this phone.
+
+### Chats from other apps: Sources and Show in Chats
+
+Once a profile has chats from another app (Telegram, Discord, Slack and the
+other platforms Hermes connects to, or the API and webhooks), the Chats
+filter menu has a **Sources** part:
+
+- **Sources** lists the chats of one or more sources alone. It adds to the
+  other choice, so **In progress** with **Telegram** lists the open Telegram
+  chats. **All** clears it. The choice isn't kept when the app closes.
+- **Show in Chats** has every source ticked. An unticked one leaves the list,
+  its unread dots, the chats on Bots Home and the launcher shortcuts. Its
+  pinned chats stay, a search still finds the others, and picking it under
+  **Sources** lists them.
+
+While sources are hidden, the filter button has a crossed-out eye and the
+menu says which one, or how many. A list with nothing else to show says so and
+offers **Show all sources**.
+
+What is hidden is kept for each dashboard and profile. With a Conduit plugin
+that has the `conduit-prefs` capability it is shared with the person's other
+Android devices, and with iPhones and iPads that have **Sync across devices**
+on. A device takes the host's choice on its first sync; after that the later
+change wins. A source that only a newer Conduit knows stays hidden there,
+whatever is changed here.
+
+A chat handed off to a platform counts as that platform's. Chats started in
+Conduit, Hermes Desktop, the dashboard or a terminal are **Chat** and saved
+calls are **Voice**, which can't be hidden, and scheduled runs stay under
+**Scheduled**. A platform this version
+doesn't know is under **Other**.
 
 ### BotWork: workstreams beside the Bot Chat
 
@@ -1114,6 +1306,14 @@ also reachable from the chat menu and Bots tab) lets you:
   editable here. **Not built**: a server's own page and editor, in-app
   OAuth sign-in (an OAuth connector tells you to finish signing in from
   the Hermes dashboard), Add Server by hand, and saved keys.
+- **Apps** (at the top of Connectors, when the Hermes has hosted apps). The
+  apps Hermes reaches through Nous Portal, such as Gmail, Slack or Notion.
+  **Browse Apps** lists the catalog by category with a search. An app's page
+  connects it on the app's own sign-in page in a browser tab, names its
+  accounts, signs one in again or disconnects it, and switches the app or
+  single tools off for Hermes. A sign-in you leave is given up, so no
+  half-made account stays behind. What your organization turned off can't be
+  switched on here. Hermes and Nous Portal keep the sign-ins, never Conduit.
 - **Plugins.** Installed agent plugins (switch, Update, Remove) and the
   curated catalog with Install. Hermes installs plugins for the host's
   default profile, so other profiles read the list but cannot change it.
@@ -1125,7 +1325,11 @@ also reachable from the chat menu and Bots tab) lets you:
 Replies render natively in Compose: Markdown blocks (headings, lists,
 tables, blockquotes, task lists, syntax-highlighted code) via the
 `ui/render/` parsers, plus rich cards (media, diffs, reviews, places,
-status) dispatched by type. Two kinds of content render in a sandboxed
+status) dispatched by type. A selection can run across a message's blocks.
+It takes the words on screen, not buttons, cards, list numbers or what is
+still behind **Show more**. A quote also has its own Copy button, which copies
+the whole quote as plain text, also when a collapsed long reply shows only its
+start. Two kinds of content render in a sandboxed
 WebView instead, using only bundled assets:
 
 - **Math and diagrams.** KaTeX 0.19.1 draws `$…$`, `$$…$$`, `\(…\)`, and
@@ -1165,8 +1369,12 @@ WebView instead, using only bundled assets:
   conversation, or leaving the app pauses it, and it waits for you to press
   Play again. Play is off while you dictate. Scrolling its message off the
   screen or rotating the phone stops the clip and deletes its copy. Leaving
-  the chat cancels the download. Cards appear in chats, the Work side pane, and scheduled reports; group rooms and the assistant sheet
-  still show the tag as text, as do tags in code, quotes, and tables. In a
+  the chat cancels the download. Cards appear in chats, the Work side pane,
+  scheduled reports, and group rooms. In a room, a file is read from the
+  profile of the bot that sent it. Tags from a bot on another gateway, or from
+  one no longer in the room, stay text, because the file may be on another
+  host. Rooms don't draw a bot's pictures and videos yet. The assistant sheet
+  still shows the tag as text, as do tags in code, quotes, and tables. In a
   scheduled report, a tag alone on its line shows only the file's name.
   Downloaded copies older than three days are deleted when the app starts.
 - **Card buttons and follow-ups.** A card's buttons sit under it: open and copy
@@ -1201,7 +1409,7 @@ chat rather than inside the page.
 
 ### Voice modes
 
-**Settings > Voice** offers five conversation modes (the voice sheet in a
+**Settings > Voice** offers six conversation modes (the voice sheet in a
 chat uses the same choice):
 
 - **Classic.** Hold-to-talk through Hermes: hold the microphone button
@@ -1238,17 +1446,86 @@ chat uses the same choice):
   request to the chat the call is attached to; Hermes works in the
   background and its reply arrives later on the call) and
   `end_conversation` (say goodbye, then close).
+- **GPT-Live.** A real-time conversation with OpenAI's GPT-Live over WebRTC,
+  started by your Hermes host (it needs the Hermes notifier plugin), so no
+  sign-in or key reaches the phone. **Settings > Voice > GPT-Live** chooses
+  who pays: the ChatGPT plan the host is signed in to, or, after a
+  confirmation, the host's OpenAI API key, which is billed per minute (0.22
+  or newer of the plugin). A call never changes from one to the other, the
+  call screen says which one it is on, and calls Hermes places stay on the
+  plan unless you allow the key for them too. The same page has the voice,
+  a time limit for API-key calls (20 minutes at first), the answer length,
+  and **Use Hermes personality**, which is off until you turn it on because
+  it sends the profile's SOUL.md to OpenAI. What needs Hermes goes to the
+  chat the call is attached to, one request at a time, and the reply is told
+  to you when nobody is speaking. Nothing goes there before you have said
+  something on the call, so a photo waiting in the chat stays until you ask.
+  When Hermes needs your approval or an
+  answer, the call tells you to open the chat. Say goodbye to end the call; a
+  call left alone in the background ends after five minutes of silence. That
+  doesn't apply to one Hermes placed that you answered as a phone call,
+  because Android shows it; its time limit on the API key still does. A lost
+  connection is replaced by a new session that gets the recent conversation. The
+  call plays through a headset when one is connected, else the loudspeaker; one
+  answered as a phone call plays where Android's call does, **Start on the speaker**
+  included.
 - **Local Live (Hermes-turns only).** Your own speech-to-speech server
   (for example a Hugging Face space), relayed by the Hermes host. Every
   utterance becomes a chat turn for Hermes, which writes every reply it
   speaks, with no provider token or provider wire of its own. Local
   Live's agent mode (Live > Local on iOS) is **not ported**.
 
+Before the first call with Gemini Live, Qwen Live, GPT-Live or Grok Live, the
+call screen asks whether your voice may go to Google, Alibaba Cloud, OpenAI or
+xAI. For Gemini and Qwen it also says that photos taken on the call go there.
+Nothing is sent, and the microphone stays off, until you tap **Allow**; **Not
+Now** ends the call. Each provider asks once per phone, calls from Hermes
+included. **Take back** under the provider in **Settings > Voice** makes the
+next call ask again. Classic and Local Live never ask, as no live provider
+hears those calls.
+
+**Camera** in the row of call buttons, in every voice mode, takes a photo
+without leaving the call, so the microphone keeps listening. After **Use**
+the photo waits on the call's chat, shown as *Asking about this photo*, and
+goes to Hermes with your next request. Gemini Live and Qwen Live are also
+sent a small copy at once and can answer about it themselves; the other modes
+leave questions about it to Hermes. So does Qwen Live on a Token Plan, which
+takes no photos: the photo goes only to Hermes. Remove it from the banner to keep it out
+of the next request (Gemini or Qwen has already seen it). Phones without a
+camera don't show the button. If camera access is off, the call says so and
+offers **Open Settings**. The screen keeps its orientation until the call
+closes, because turning it would end the call.
+
 The voice sheet's orb (`LiquidOrb`) shows the conversation state: calm at
 rest, cool blue while listening, connecting, or thinking, and fast bright
 gold while speaking, honoring reduced-motion settings. Under it, Classic says
 what the bot is doing by name ("Luna is thinking"), or calls it Hermes if it
 has no name.
+
+### Let Hermes change settings
+
+Ask Hermes to change Conduit ("turn on Read replies aloud", "keep live
+answers short") and Conduit makes the change once you agree. **Settings >
+Voice > Hermes and your settings** has three choices, for this phone:
+
+- **Off.** Hermes can read and explain the settings but not change them.
+- **Ask me every time** (the default). A banner over the app opens each
+  change with its old and new value and Hermes' reason, to apply or dismiss.
+- **Small changes without asking.** Answer length and Pause before sending
+  apply right away with an Undo for 10 seconds; the others still ask.
+
+Hermes can change the voice mode, answer length, Read replies aloud,
+Continuous Conversation, Push to talk and Pause before sending. A new voice
+mode or answer length applies from the next call. It never sees keys, the wake phrase, call
+permissions or anything else that isn't in that list, and it can't change
+this choice. If you changed a setting after Hermes read it, your value stays.
+
+This needs a notifier plugin that reports `conduit-settings` and a profile
+paired in Settings > Notifications; without the first, the section is hidden.
+While it is open, Conduit shares the settings and picks up requests when it
+connects, opens or switches profile, when Voice settings opens, and after
+Hermes used its `conduit_settings` tool. A bot gets the tool once its profile
+has been the active one; from then on it is kept up to date too.
 
 ### Default digital assistant (Android)
 
@@ -1292,14 +1569,27 @@ releases that hold.
   user bubbles and full-width markdown replies) as Hermes responds and reads its
   reply aloud via `ReplySpeaker` (using your Voice settings output and speed).
   The microphone auto-mutes while Hermes speaks and auto-unmutes when Hermes
-  finishes (tapping the mic button toggles manual mute or interrupts speech).
+  finishes (tapping the mic button toggles manual mute).
   Dictation releases the microphone when the overlay leaves the foreground and
   resumes listening when it returns. Swipe up on the overlay (or tap the **Swipe up to open in Conduit** hint) to
-  open the conversation in Conduit, or tap **Live** to open a live voice call in
-  that conversation inside Conduit (preserving all five voice modes: `Classic`,
-  `GeminiLive`, `QwenLive`, `GrokLive`, `LocalLive`). Keyboard view uses the
+  open the conversation in Conduit (a reply being read aloud carries on, playing
+  or paused, in Conduit's Read Aloud player bar with
+  pause, resume, speed, and stop controls), or tap **Live** to open a live voice call in
+  that conversation inside Conduit (preserving all six voice modes: `Classic`,
+  `GeminiLive`, `QwenLive`, `GptLive`, `GrokLive`, `LocalLive`). Keyboard view uses the
   same unbounded gradient and conversation stream with an inline working orb and
-  a **Speak replies** toggle.
+  a **Speak replies** toggle (off by default; turning it off also stops the
+  reply being read).
+- **Pause and resume a spoken reply.** Tap the orb to pause Hermes and tap again
+  to resume; a paused orb dims and shows a play symbol. While a reply is playing
+  or paused the mic button says **Talk**: it pauses the reply and listens (the
+  button turns blue and says **Listening**), and tapping it again, silence,
+  background noise, or a microphone error goes back to paused. Tapping the orb
+  while listening resumes the reply. Opening or closing the keyboard never
+  interrupts a reply: a small pause control sits above the text box, and going
+  back to voice leaves the mic off while a reply is playing or paused. The reply
+  ends when you send something new, by voice or text, or leave the overlay;
+  answering a confirmation card does not end it.
 - **Ask about the screen (opt-in per turn).** When **Offer screen context** is
   on, both the voice and keyboard views show **Screenshot** and **Screen text**
   buttons above the chat for content delivered by the system assist framework
@@ -1413,6 +1703,14 @@ has no live STT, that profile stops trying until the app restarts and
 uploads are used instead; a mere transport blip only sends that one
 utterance to the upload.
 
+**Settings > Voice > Dictation & voice messages > Listens with** chooses the
+Hermes speech recognizer (`stt.provider`) for the active bot or, with
+**All bots**, for every bot at once. Choices come from each bot's Hermes
+schema, including user-defined command providers such as `qwen3`. A bot
+that does not offer the chosen recognizer is skipped and named, so it stays
+able to transcribe. The picker is dimmed and disabled while neither
+dictation nor voice messages use Hermes.
+
 ### Calls from Hermes (incoming only)
 
 Hermes can ring your phone like a real call. Conduit registers one
@@ -1455,8 +1753,8 @@ shortcuts to Android's own call-delivery settings.
 
 ### Saved calls, Resume call and the call bar
 
-A live call (Gemini, Qwen, Grok or Local Live) belongs to the app, not to
-the screen it was started on. Classic ends with its sheet, as on iOS.
+A live call (Gemini, Qwen, GPT-Live, Grok or Local Live) belongs to the app,
+not to the screen it was started on. Classic ends with its sheet, as on iOS.
 
 - **The call bar.** Swipe the call's sheet down, tap its arrow, go back or
   leave the chat, and the call goes on in a bar above the composer and above
@@ -1470,8 +1768,11 @@ the screen it was started on. Classic ends with its sheet, as on iOS.
   service (`LiveCallService`) keeps them alive and shows a notification with
   **Mute** and **End call**, which never names the chat. A live call left in
   the background ends after five minutes in which nobody spoke and Hermes
-  wrote nothing; an answered call doesn't. Removing Conduit from Recents ends
-  the call. Classic pauses its microphone off screen unless **Settings >
+  wrote nothing (GPT-Live: in which nobody spoke); an answered call doesn't.
+  Removing Conduit from Recents ends the call, and so does taking back the
+  provider's permission. The app asks for notifications before the first call:
+  without them the call still goes on, but has no controls on the lock screen.
+  When Android refuses the service, the microphone pauses off screen. Classic pauses its microphone off screen unless **Settings >
   Voice > Classic > Keep listening when locked** is on (off by default).
 - **Saved calls.** When a live call ends, its transcript is saved to the
   Hermes host (**Settings > Voice > Save calls to Sessions**, on by default).
@@ -1486,9 +1787,10 @@ the screen it was started on. Classic ends with its sheet, as on iOS.
   that can't be saved waits there and is retried whenever the chat list
   loads: at most 20 calls, for 7 days, and only while you stay signed in to
   that dashboard. **Settings > Voice** then shows how
-  many wait, why, and **Save Now**.
-- **Resume call.** With Gemini, Qwen or Grok Live chosen, a saved call that
-  is a chat of its own shows **Resume call**, and its Voice button does the
+  many wait, why, and **Save Now**. With **Save calls to Sessions** off nothing
+  is retried: the calls wait for **Save Now** or their 7 days.
+- **Resume call.** With Gemini, Qwen, GPT-Live or Grok Live chosen, a saved
+  call that is a chat of its own shows **Resume call**, and its Voice button does the
   same. The live model is given the earlier conversation: word for word when
   it is short, else a summary Hermes writes once plus the latest turns. What
   is said is added to the same chat.
@@ -1500,13 +1802,13 @@ the screen it was started on. Classic ends with its sheet, as on iOS.
   reconnect that goes on as the same call, and a call that goes on across a
   profile switch (iOS keeps it on its own profile; Android asks, then ends
   it).
-- **GPT-Live.** There is no GPT-Live mode and no WebRTC code or
-  dependency; iOS speaks WebRTC to OpenAI, which needs a WebRTC library
-  decision on Android.
+- **GPT-Live extras.** Background jobs with corrections and read-backs,
+  approvals and questions by voice, finding chats, web lookups, Hermes'
+  memory, a spoken greeting, tone and extra instructions, and holding the
+  call while another app has the audio.
 - **Outgoing Telecom calls.** Conduit never places outgoing Telecom calls;
   the Settings test call is a ring the host sends you, not a call you
   place. Call a Bot starts an in-app voice conversation without one.
-- **Mid-call photos.** The still-photo input during a call is not ported.
 - **Live-call tools beyond the two above.** Jobs (`start_job`,
   `list_jobs`, `interrupt_job`), `show_on_screen`, approvals and questions
   by voice, find/open/read chat, memory recall, and a Hermes web-search
@@ -1723,10 +2025,13 @@ non-prerelease release; **Pre-release** follows the highest SemVer among
 recent releases, so a newer stable is never hidden behind an older
 prerelease.
 
-- Checks run automatically when the app opens, at most once every 6
-  hours, and manually via **Check for Updates**. Conditional requests
-  cache the release's ETag (a `304` means nothing changed; the last seen
-  release is kept so the badge and banner survive restarts).
+- Checks run automatically when the main app opens and is unlocked, at most
+  once every 6 hours, and manually via **Check for Updates** (never when
+  hailing the digital assistant overlay). Install prompts likewise only open
+  while the main app is open and unlocked without the assistant overlay active;
+  otherwise a ready-to-install notification is posted instead. Conditional
+  requests cache the release's ETag (a `304` means nothing changed; the last
+  seen release is kept so the badge and banner survive restarts).
 - Downloads come only from allowlisted GitHub HTTPS hosts over a clean
   connection (no dashboard auth, no Cloudflare interceptors), and the APK's
   SHA-256 is verified before it is handed to the installer. You can also

@@ -48,6 +48,7 @@ enum class ConnectionSetupTestFailure {
     TLS,
     NOT_HERMES,
     BAD_CREDENTIALS,
+    ACCESS_DENIED,
     RATE_LIMITED,
     SERVER,
     SESSION_EXPIRED,
@@ -65,6 +66,7 @@ enum class ConnectionSetupTestFailure {
                 " " + tr("If the dashboard doesn’t use HTTPS, start its address with http://.")
             NOT_HERMES -> tr("That address isn't a Hermes dashboard.")
             BAD_CREDENTIALS -> tr("Wrong username or password.")
+            ACCESS_DENIED -> tr("Conduit reached the server, but it refused this device. If a proxy, firewall or access list only lets in some networks, connect from one it allows, such as your VPN, Tailscale or home Wi-Fi.")
             RATE_LIMITED -> tr("Too many attempts. Try again shortly.")
             SERVER -> tr("The dashboard returned an error.")
             SESSION_EXPIRED -> tr("Your sign-in expired. Sign in again.")
@@ -83,6 +85,7 @@ enum class ConnectionSetupTestFailure {
     companion object {
         fun of(error: AuthError): ConnectionSetupTestFailure = when (error) {
             AuthError.BadCredentials -> BAD_CREDENTIALS
+            AuthError.AccessDenied -> ACCESS_DENIED
             AuthError.RateLimited -> RATE_LIMITED
             AuthError.NotHermes -> NOT_HERMES
             is AuthError.Network -> ofTransport(error.cause)

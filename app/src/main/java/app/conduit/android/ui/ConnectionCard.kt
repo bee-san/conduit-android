@@ -47,6 +47,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import app.conduit.android.data.HostedApps
 import app.conduit.android.data.tr
 import app.conduit.android.data.trf
 import app.conduit.android.proto.ConnectionActivity
@@ -65,7 +66,12 @@ import app.conduit.android.ui.theme.ConduitColors
  * Typed keys live only in this card's Compose state and go once with the approval.
  */
 @Composable
-fun ConnectionCard(card: ConnectionActivity, onAnswer: (ConnectionAnswer) -> Unit, modifier: Modifier = Modifier) {
+fun ConnectionCard(
+    card: ConnectionActivity,
+    onAnswer: (ConnectionAnswer) -> Unit,
+    modifier: Modifier = Modifier,
+    onBrowseApps: (suggested: List<String>) -> Unit = {},
+) {
     val drafts = remember(card.opId) { mutableStateMapOf<Pair<String, String>, String>() }
     val openedPages = remember(card.opId) { mutableStateListOf<String>() }
     val currentOnAnswer by rememberUpdatedState(onAnswer)
@@ -90,7 +96,18 @@ fun ConnectionCard(card: ConnectionActivity, onAnswer: (ConnectionAnswer) -> Uni
                 Text(card.title, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold))
             }
 
-            card.suggested?.forEach { Text(ConnectionActivity.title(it), style = MaterialTheme.typography.bodyMedium) }
+            card.suggested?.let { suggested ->
+                suggested.forEach { slug ->
+                    val title = ConnectionActivity.title(slug)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                        HostedAppLogo(title, HostedApps.logoUrl(slug), 28.dp)
+                        Text(title, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold))
+                    }
+                }
+                if (!card.settled) {
+                    ConduitAccentButton(tr("Browse Apps"), { onBrowseApps(suggested) }, icon = Icons.Rounded.Apps, enabled = card.needsUser)
+                }
+            }
             card.targets.forEach { target ->
                 key(target.name) {
                     TargetRow(
@@ -121,7 +138,7 @@ fun ConnectionCard(card: ConnectionActivity, onAnswer: (ConnectionAnswer) -> Uni
                 )
                 when {
                     card.suggested != null ->
-                        Note(tr("Browsing apps isn't on Android yet. Continue, then ask Hermes to connect the ones you want."))
+                        Note(tr("Continue when you're done; Hermes carries on with the apps you connected."))
                     card.targets.none { it.takesAway } -> Note(tr("Continue lets Hermes carry on without what isn't connected yet."))
                 }
             }
@@ -149,12 +166,16 @@ private fun TargetRow(
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
             val icon = when (target.kind) {
-                ConnectionKind.Connector -> Icons.Rounded.Apps
+                ConnectionKind.Connector -> null
                 ConnectionKind.Mcp -> Icons.Rounded.Dns
                 ConnectionKind.Plugin -> Icons.Rounded.Extension
                 ConnectionKind.Skill -> Icons.Rounded.AutoAwesome
             }
-            Icon(icon, contentDescription = null, tint = ConduitColors.AuraText, modifier = Modifier.size(24.dp))
+            if (icon == null) {
+                HostedAppLogo(target.title, HostedApps.logoUrl(target.name), 32.dp)
+            } else {
+                Icon(icon, contentDescription = null, tint = ConduitColors.AuraText, modifier = Modifier.size(24.dp))
+            }
             Column(Modifier.weight(1f)) {
                 Text(target.title, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), maxLines = 2)
                 val connected = target.state == ConnectionTargetState.Connected && target.discoveryError == null

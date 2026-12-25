@@ -56,6 +56,7 @@ Shown in English in every language until iOS has a translation to copy (port, do
 - MissingPermission
 
 ### `net/DashboardAuth.kt`
+- Access denied
 - Session expired
 - No sign-in method
 

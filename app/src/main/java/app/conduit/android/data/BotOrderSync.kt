@@ -22,12 +22,13 @@ class BotOrderSync(
     private val request: suspend (method: String, path: String, body: JsonObject?) -> JsonObject,
     private val installationId: () -> String,
     private val deviceName: String,
-    /** The synced-preference key: `bots.order`, or `bots.categories` for the headings' order. */
+    /** The synced-preference key of any list of names: `bots.order`, `bots.categories` for the headings' order, … */
     private val key: String = KEY,
 ) {
     /**
      * @param local this device's order (empty: the default, Hermes' order)
      * @param lastSynced [canonical] of the order this device held after its last sync, null when it never synced
+     *   (an empty string: it synced and held none)
      */
     suspend fun sync(local: List<String>, lastSynced: String?): Result {
         val hostBefore = if (lastSynced == null) hostOrder(request("GET", PATH, null), key) else null
@@ -79,7 +80,7 @@ class BotOrderSync(
          */
         fun shouldUpload(local: List<String>, lastSynced: String?, hostBefore: List<String>?): Boolean =
             if (lastSynced == null) local.isNotEmpty() && hostBefore.isNullOrEmpty()
-            else canonical(local) != lastSynced
+            else canonical(local).orEmpty() != lastSynced
     }
 }
 

@@ -64,7 +64,7 @@ class LiveMicrophone(
                 val n = r.read(buffer, 0, buffer.size)
                 if (n <= 0) break
                 if (muted) { onLevel(0f); continue }
-                onLevel(peak(buffer, n))
+                onLevel(pcm16Peak(buffer, n))
                 onChunk(buffer.copyOf(n))
             }
         }, "conduit-live-mic").also { it.start() }
@@ -83,18 +83,6 @@ class LiveMicrophone(
     private fun releaseEffects() {
         effects.forEach { runCatching { it.release() } }
         effects.clear()
-    }
-
-    private fun peak(buffer: ByteArray, n: Int): Float {
-        var peak = 0
-        var i = 0
-        while (i + 1 < n) {
-            val sample = (buffer[i].toInt() and 0xFF) or (buffer[i + 1].toInt() shl 8)
-            val v = kotlin.math.abs(sample.toShort().toInt())
-            if (v > peak) peak = v
-            i += 2
-        }
-        return (peak / 32768f).coerceIn(0f, 1f)
     }
 
     companion object {
@@ -122,29 +110,14 @@ class LiveSpeaker(private val onDrained: () -> Unit) {
     /** True while queued speech is still to play. */
     val isPlaying: Boolean get() = pending.get() > 0
 
-    @Volatile private var outputPeak = 0f
-    @Volatile private var outputPeakAtMillis = 0L
+    private val meter = LevelMeter()
 
-    /**
-     * How loud the model's voice is right now (0..1): the latest chunk's PCM
-     * peak, decaying linearly to 0 over [OUTPUT_DECAY_MILLIS] after the last
-     * chunk, so gaps between chunks and pauses fall instead of freezing on a
-     * stale peak. Written in [play], read from the UI thread (a plain volatile,
-     * not Compose state: the call screen samples it while Hermes speaks).
-     */
-    @Volatile var outputLevel: Float = 0f
-        get() {
-            val peak = outputPeak
-            if (peak <= 0f) return 0f
-            val elapsed = (SystemClock.elapsedRealtime() - outputPeakAtMillis).coerceAtLeast(0L)
-            val remaining = 1f - elapsed.toFloat() / OUTPUT_DECAY_MILLIS
-            return if (remaining <= 0f) 0f else peak * remaining
-        }
+    /** How loud the model's voice is right now (0..1). */
+    val outputLevel: Float get() = meter.level
 
     fun play(pcm: ByteArray, sampleRate: Int) {
         if (muted || pcm.isEmpty()) return
-        outputPeak = peak(pcm)
-        outputPeakAtMillis = SystemClock.elapsedRealtime()
+        meter.feed(pcm)
         val gen = generation
         pending.incrementAndGet()
         executor.execute {
@@ -166,7 +139,7 @@ class LiveSpeaker(private val onDrained: () -> Unit) {
     /** Drops what is queued and playing. */
     fun flush() {
         generation++
-        outputPeak = 0f
+        meter.reset()
         track?.let { runCatching { it.pause(); it.flush(); it.play() } }
     }
 
@@ -209,22 +182,48 @@ class LiveSpeaker(private val onDrained: () -> Unit) {
         rate = sampleRate
         return t
     }
+}
 
-    /** The chunk's PCM peak (0..1), measured as [LiveMicrophone] measures its input: PCM16 samples. */
-    private fun peak(pcm: ByteArray): Float {
-        var peak = 0
-        var i = 0
-        while (i + 1 < pcm.size) {
-            val sample = (pcm[i].toInt() and 0xFF) or (pcm[i + 1].toInt() shl 8)
-            val v = kotlin.math.abs(sample.toShort().toInt())
-            if (v > peak) peak = v
-            i += 2
+/**
+ * How loud a stream of PCM16 chunks is right now (0..1): the latest chunk's peak, decaying linearly to 0 over
+ * [DECAY_MILLIS] after it, so gaps between chunks and pauses fall instead of freezing on a stale peak. Fed from an
+ * audio thread and read from the UI thread (plain volatiles, not Compose state: the call screen samples it).
+ */
+internal class LevelMeter {
+    @Volatile private var peak = 0f
+    @Volatile private var peakAtMillis = 0L
+
+    val level: Float
+        get() {
+            val peak = peak
+            if (peak <= 0f) return 0f
+            val elapsed = (SystemClock.elapsedRealtime() - peakAtMillis).coerceAtLeast(0L)
+            val remaining = 1f - elapsed.toFloat() / DECAY_MILLIS
+            return if (remaining <= 0f) 0f else peak * remaining
         }
-        return (peak / 32768f).coerceIn(0f, 1f)
+
+    fun feed(pcm: ByteArray) {
+        peak = pcm16Peak(pcm, pcm.size)
+        peakAtMillis = SystemClock.elapsedRealtime()
     }
+
+    fun reset() { peak = 0f }
 
     private companion object {
-        /** How long a chunk's peak takes to decay away when playback idles. */
-        const val OUTPUT_DECAY_MILLIS = 400f
+        /** How long a chunk's peak takes to decay away when nothing follows it. */
+        const val DECAY_MILLIS = 400f
     }
+}
+
+/** The loudest of the first [n] bytes' PCM16 samples (0..1). */
+private fun pcm16Peak(buffer: ByteArray, n: Int): Float {
+    var peak = 0
+    var i = 0
+    while (i + 1 < n) {
+        val sample = (buffer[i].toInt() and 0xFF) or (buffer[i + 1].toInt() shl 8)
+        val v = kotlin.math.abs(sample.toShort().toInt())
+        if (v > peak) peak = v
+        i += 2
+    }
+    return (peak / 32768f).coerceIn(0f, 1f)
 }

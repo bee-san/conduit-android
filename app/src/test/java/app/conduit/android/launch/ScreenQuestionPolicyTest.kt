@@ -153,6 +153,15 @@ class ScreenQuestionPolicyTest {
         )
     }
 
+    /** A screenshot attached after a reconnect must not cost the words waiting in that chat's composer. */
+    @Test
+    fun aQuestionJoinsAnUnsentDraftInsteadOfReplacingIt() {
+        assertEquals("What is this?", ScreenQuestionPolicy.besideDraft("", "What is this?"))
+        assertEquals("What is this?", ScreenQuestionPolicy.besideDraft(" \n", "What is this?"))
+        assertEquals("Half a thought\n\nWhat is this?", ScreenQuestionPolicy.besideDraft("Half a thought\n", "What is this?"))
+        assertEquals("What is this?", ScreenQuestionPolicy.besideDraft("What is this?", "What is this?"))
+    }
+
     @Test
     fun untrustedExternalNeverAutoSendsOrAutoOpensMic() {
         val (att, _) = stagedAttachment("external.png")
@@ -332,8 +341,7 @@ class ScreenQuestionPolicyTest {
 
     @Test
     fun parkNewestWinsAndDiscardAllCleansEveryStagedFile() {
-        var now = 10_000L
-        val store = ScreenQuestionStore(nowMs = { now })
+        val store = ScreenQuestionStore(nowMs = { 10_000L })
 
         val (oldPark, oldParkFile) = stagedAttachment("old-park.png")
         val (newPark, newParkFile) = stagedAttachment("new-park.png")
@@ -362,12 +370,24 @@ class ScreenQuestionPolicyTest {
         assertFalse(pendingFile.exists())
         assertFalse(incomingFile.exists())
 
-        // Incoming TTL expiry deletes file on take.
-        val (expiringAtt, expiringFile) = stagedAttachment("expiring.png")
-        store.enqueue(ScreenQuestionRequest(expiringAtt, enqueuedAtMs = now), ttlMs = 5_000L)
-        now += 5_000L
-        assertNull(store.takeIncoming())
-        assertFalse(expiringFile.exists())
+    }
+
+    @Test
+    fun screenshotHeldUpPastTheLaunchWindowIsKeptAndOnlyLosesVoiceAndAutoSend() {
+        val (attachment, file) = stagedAttachment("late.png")
+        val request = ScreenQuestionRequest(attachment, question = "What is this?", enqueuedAtMs = 10_000L)
+        val store = ScreenQuestionStore(nowMs = { 10_000L + 10 * 60_000L })
+        store.enqueue(request)
+
+        assertEquals(request, store.takeIncoming())
+        assertTrue(file.exists())
+        assertNull("Taken once", store.takeIncoming())
+
+        assertFalse(ScreenQuestionPolicy.isLate(request, 10_000L + ScreenQuestionPolicy.LAUNCH_WINDOW_MS - 1))
+        val late = ScreenQuestionPolicy.isLate(request, 10_000L + ScreenQuestionPolicy.LAUNCH_WINDOW_MS)
+        assertTrue(late)
+        assertFalse(ScreenQuestionPolicy.shouldAutoSendQuestion(request, resumingParked = late, chatBusy = false, isSlashCommand = false))
+        assertFalse(ScreenQuestionPolicy.shouldStartVoice(request.copy(question = null), late, chatBusy = false, voiceActive = false, hasActiveCall = false))
     }
 
     @Test

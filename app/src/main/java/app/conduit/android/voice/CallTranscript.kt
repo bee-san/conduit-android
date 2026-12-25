@@ -25,12 +25,13 @@ class CallTranscript(
 ) {
     private val lines = mutableStateListOf<CallTranscriptEntry>()
     private var open: Long? = null
+    private val held = mutableSetOf<Long>()
     private var nextId = 1L
 
     val entries: List<CallTranscriptEntry> get() = lines
 
-    /** The lines no engine adds to any more: every one before the open line. */
-    val settled: List<CallTranscriptEntry> get() = lines.takeWhile { it.id != open }
+    /** The lines no engine adds to any more: every one before the first open line. */
+    val settled: List<CallTranscriptEntry> get() = lines.takeWhile { it.id != open && it.id !in held }
 
     /** The user's words; [spaced] for an engine that sends whole utterances. */
     fun heard(text: String, spaced: Boolean = false) = append(isUser = true, text, spaced)
@@ -53,9 +54,28 @@ class CallTranscript(
         settle()
     }
 
-    /** Nothing more is added to the open line. */
+    /** Opens a line for an engine whose two sides can speak at once (GPT-Live): [revise] it until [close]. */
+    fun hold(isUser: Boolean, text: String): Long {
+        add(isUser, text.trim())
+        open = null
+        return lines.last().id.also { held += it }
+    }
+
+    fun revise(id: Long, text: String) {
+        val index = lines.indexOfFirst { it.id == id }
+        if (index >= 0) lines[index] = lines[index].copy(text = text.trim())
+    }
+
+    /** A held line is finished; one that turned out to be a noise isn't [keep]t. */
+    fun close(id: Long, keep: Boolean) {
+        held -= id
+        if (!keep) lines.removeAll { it.id == id }
+    }
+
+    /** Nothing more is added to any line. */
     fun settle() {
         open = null
+        held.clear()
     }
 
     private fun append(isUser: Boolean, text: String, spaced: Boolean) {

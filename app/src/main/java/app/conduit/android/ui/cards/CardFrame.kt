@@ -467,7 +467,8 @@ internal fun PlacePhotoHeader(photo: CardPlacePhoto, height: Dp) {
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(8.dp)
-                .clip(CircleShape)
+                // Still a pill on one line; a long source keeps its letters when it wraps.
+                .clip(RoundedCornerShape(12.dp))
                 .background(Color.Black.copy(alpha = 0.45f))
                 .clickable { openUrl(context, photo.pageUrl ?: photo.url) }
                 .padding(horizontal = 7.dp, vertical = 3.dp),

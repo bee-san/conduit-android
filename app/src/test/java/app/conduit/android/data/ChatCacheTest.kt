@@ -53,6 +53,13 @@ class ChatCacheTest {
     )
 
     @Test
+    fun `a compacted chat keeps its lineage offline`() {
+        val compacted = row("tip").copy(lineageRootId = "root", lineageIds = listOf("root", "tip"))
+        cache().saveList("https://one.example", "default", listOf(compacted, row("plain")))
+        assertEquals(listOf(compacted, row("plain")), cache().loadList("https://one.example", "default")?.sessions)
+    }
+
+    @Test
     fun `the list is kept per dashboard and profile`() {
         val cache = cache()
         cache.saveList("https://one.example", "default", listOf(row("a")))

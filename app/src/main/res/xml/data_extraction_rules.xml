@@ -4,17 +4,20 @@
      conduit_credentials.xml holds sign-in secrets; conduit_dashboards.xml
      (EncryptedRegistryStorage) holds the saved-dashboard registry —
      addresses, usernames and Cloudflare Access client ids;
-     conduit_headers.xml holds the extra headers for reverse proxies. Keep
+     conduit_headers.xml holds the extra headers for reverse proxies;
+     conduit_voice_calls.xml holds calls not saved yet. Keep
      them all out of backups and device transfers even though allowBackup is false. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="conduit_credentials.xml" />
         <exclude domain="sharedpref" path="conduit_dashboards.xml" />
         <exclude domain="sharedpref" path="conduit_headers.xml" />
+        <exclude domain="sharedpref" path="conduit_voice_calls.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="conduit_credentials.xml" />
         <exclude domain="sharedpref" path="conduit_dashboards.xml" />
         <exclude domain="sharedpref" path="conduit_headers.xml" />
+        <exclude domain="sharedpref" path="conduit_voice_calls.xml" />
     </device-transfer>
 </data-extraction-rules>

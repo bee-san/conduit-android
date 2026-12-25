@@ -25,6 +25,8 @@ class VoiceCallStoreTest {
     private var clock = 10_000L
     private val asked = mutableListOf<String>()
     private var oneshot: String? = "Dinner plans"
+    private var savesByItself = true
+    private var onTitle: () -> Unit = {}
     private val host = FakeVoiceHost { SAVED }
     private val store = newStore()
 
@@ -33,7 +35,8 @@ class VoiceCallStoreTest {
         api = { VoiceHistoryApi(host) },
         dashboard = { dashboard },
         profile = { "default" },
-        oneshot = { task, _, _, _, _ -> asked += task; oneshot },
+        oneshot = { task, _, _, _, _ -> asked += task; onTitle(); oneshot },
+        savesByItself = { savesByItself },
         now = { clock },
     )
 
@@ -187,6 +190,49 @@ class VoiceCallStoreTest {
         assertNull(storage.map["outbox"])
     }
 
+    @Test fun `with saving off a waiting call leaves the device only by Save Now`() = runBlocking {
+        host.answer = { throw DashboardHttpException(500, "down") }
+        finish(call("a"))
+        // One more was running when Conduit was closed.
+        store.begin("b")
+        store.checkpoint(call("b"))
+        host.answer = { if (it.path == VoiceHistoryApi.TAGS_PATH) """{"ok":true,"tags":{}}""" else SAVED }
+        host.requests.clear()
+        asked.clear()
+
+        savesByItself = false
+        val restarted = newStore()
+        restarted.refresh("default")
+        restarted.drain()
+        restarted.finish("c", null)
+        assertTrue("no transcript", host.saves.isEmpty())
+        assertTrue("and none to the model for a title", asked.isEmpty())
+        assertEquals("both are still offered", 2, restarted.saves.value.pending)
+
+        restarted.saveNow()
+        assertEquals(listOf("a", "b"), host.saves.map { it.text("call_id") })
+        assertEquals(0, restarted.saves.value.pending)
+    }
+
+    @Test fun `turning saving off stops the retry that is under way`() = runBlocking {
+        host.answer = { throw DashboardHttpException(500, "down") }
+        finish(call("a", sessionId = "row"))
+        finish(call("b"))
+        finish(call("c", sessionId = "row"))
+        host.requests.clear()
+        host.answer = { SAVED }
+
+        onTitle = { savesByItself = false }
+        val restarted = newStore()
+        restarted.drain()
+        assertEquals("b's title was being made", listOf("a"), host.saves.map { it.text("call_id") })
+        assertEquals(2, restarted.saves.value.pending)
+
+        savesByItself = true
+        restarted.drain()
+        assertEquals(listOf("a", "b", "c"), host.saves.map { it.text("call_id") })
+    }
+
     @Test fun `a removed dashboard's calls leave the device`() = runBlocking {
         host.answer = { """{"ok":true,"chat_id":"chat","written":2}""" }
         finish(call("a", chatId = "chat"))
@@ -282,6 +328,12 @@ class VoiceCallStoreTest {
         finish(call("a"))
         store.saveNow()
         assertEquals("Nothing saved. Hermes is busy with that conversation. Try again in a moment.", store.saves.value.result)
+        // The host was reached, so its answer isn't called a lost connection; the call is kept.
+        for (odd in listOf<(VoiceRequest) -> String>({ "{}" }, { throw DashboardHttpException(422, "gone") })) {
+            host.answer = odd
+            store.saveNow()
+            assertEquals("Nothing saved. The dashboard answered unexpectedly. Try again.", store.saves.value.result)
+        }
         host.answer = { SAVED }
         store.saveNow()
         assertEquals(VoiceSavesState(), store.saves.value)

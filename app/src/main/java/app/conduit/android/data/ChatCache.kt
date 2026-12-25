@@ -19,6 +19,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
@@ -395,6 +396,8 @@ class ChatCache(
         put("pinned", s.pinned)
         s.model?.let { put("model", it) }
         s.source?.let { put("source", it) }
+        s.lineageRootId?.let { put("lineage_root_id", it) }
+        if (s.lineageIds.isNotEmpty()) put("lineage_ids", JsonArray(s.lineageIds.map(::JsonPrimitive)))
     }
 
     private fun decodeSession(element: kotlinx.serialization.json.JsonElement): SessionSummary? {
@@ -411,6 +414,9 @@ class ChatCache(
             pinned = obj.boolean("pinned") ?: false,
             model = obj.string("model")?.takeIf { it.isNotBlank() },
             source = obj.string("source")?.takeIf { it.isNotBlank() },
+            lineageRootId = obj.string("lineage_root_id")?.takeIf { it.isNotBlank() },
+            lineageIds = (obj["lineage_ids"] as? JsonArray).orEmpty()
+                .mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank) },
         )
     }
 

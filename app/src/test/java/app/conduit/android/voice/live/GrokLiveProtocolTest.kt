@@ -172,4 +172,8 @@ class GrokLiveProtocolTest {
         assertTrue("ask_thread" in text)
         assertTrue("x_search (posts on X)" in GeminiLiveInstructions.instructions(search = LiveSearch.Grok))
     }
+
+    @Test fun aPhotoSendsNothing() {
+        assertTrue(GrokLiveAdapter().outbound(GeminiLiveProtocol.imageMessage(byteArrayOf(1))).isEmpty())
+    }
 }

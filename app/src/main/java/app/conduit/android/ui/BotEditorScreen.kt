@@ -7,9 +7,9 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -49,15 +49,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.conduit.android.data.BotAvatarImage
+import app.conduit.android.data.AnimatedPicture
 import app.conduit.android.data.BotCapabilities
 import app.conduit.android.data.BotCategories
 import app.conduit.android.data.BotCreateRequest
@@ -112,9 +113,8 @@ internal fun seedBotEditorDraftIfNeeded(
  * picture, its starter face, name, description, personality, then Advanced
  * (Start From, model, keys, bundled skills, and the Skills, Tools and MCP
  * choices). Create writes `profiles.create`, then the look and picture;
- * Save writes only what changed. Not built: GIF/video and Bring to Life
- * pictures, picture generation, Category, the plugin switch and the
- * Folder row.
+ * Save writes only what changed. Not built: Bring to Life pictures,
+ * picture generation, Category, the plugin switch and the Folder row.
  *
  * [onClose] gets the sentence to show on Bots Home, if any (a save's warning).
  */
@@ -155,6 +155,8 @@ fun BotEditorScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var confirmModel by remember { mutableStateOf<String?>(null) }
     var pickedPreview by remember { mutableStateOf<Bitmap?>(null) }
+    // A picked GIF or video lands in the draft once it is made: no saving or other picture until then.
+    var preparing by remember { mutableStateOf(false) }
     // New Category…'s name prompt (BotCategories).
     var namingCategory by rememberSaveable(target) { mutableStateOf(false) }
     var categoryName by rememberSaveable(target) { mutableStateOf("") }
@@ -207,16 +209,29 @@ fun BotEditorScreen(
         }
     }
 
+    fun usePicture(png: ByteArray) {
+        error = null
+        draft = draft.copy(newAvatarPng = png, removesAvatar = false)
+        pickedPreview = BitmapFactory.decodeByteArray(png, 0, png.size)
+    }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             val png = withContext(Dispatchers.IO) { BotPictureNormalizer.png(context, uri) }
-            if (png == null) {
-                error = tr("That picture could not be used.")
-            } else {
-                error = null
-                draft = draft.copy(newAvatarPng = png, removesAvatar = false)
-                pickedPreview = BitmapFactory.decodeByteArray(png, 0, png.size)
+            if (png == null) error = tr("That picture could not be used.") else usePicture(png)
+        }
+    }
+    val motionPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        preparing = true
+        error = null
+        scope.launch {
+            val picked = MovingPicturePicker.pick(context, uri)
+            preparing = false
+            when (picked) {
+                is PickedPicture.Ready -> usePicture(picked.png)
+                PickedPicture.Unreadable -> error = tr("That picture could not be used.")
+                PickedPicture.TooLarge -> error = tr("That animation is too large. Try a shorter or simpler clip.")
             }
         }
     }
@@ -228,7 +243,7 @@ fun BotEditorScreen(
             (state.roster.map { it.name }).any { it.equals(slug, ignoreCase = true) },
         )
     } else null
-    val canSave = !saving && when {
+    val canSave = !saving && !preparing && when {
         isCreating -> identity != null && identity.second && !identity.third
         else -> bot != null
     }
@@ -264,7 +279,14 @@ fun BotEditorScreen(
         // --- Picture ---
         InfoSection(tr("Picture")) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                EditorPortrait(bot = bot, draft = draft, preview = pickedPreview, stored = bot?.let { state.pictures[it.name] })
+                EditorPortrait(
+                    bot = bot,
+                    draft = draft,
+                    preview = pickedPreview,
+                    stored = bot?.let { state.pictures[it.name] },
+                    storedMoving = bot?.let { state.moving[it.name] },
+                    preparing = preparing,
+                )
                 Spacer(Modifier.width(16.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -272,18 +294,19 @@ fun BotEditorScreen(
                         color = ConduitColors.TextSecondary,
                         fontSize = 13.sp,
                     )
-                    TextButton(onClick = { picker.launch("image/*") }) { Text(tr("Choose Photo"), color = ConduitColors.Accent) }
+                    PictureButton(tr("Choose Photo"), !preparing) { picker.launch("image/*") }
+                    PictureButton(tr("Choose GIF or Video"), !preparing) {
+                        motionPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                    }
                     if (draft.newAvatarPng != null) {
-                        TextButton(onClick = {
+                        PictureButton(tr("Keep Photo"), !preparing) {
                             draft = draft.copy(newAvatarPng = null)
                             pickedPreview = null
-                        }) { Text(tr("Keep Photo"), color = ConduitColors.Accent) }
-                    } else if (bot?.hasAvatar == true && !draft.removesAvatar) {
-                        TextButton(onClick = { draft = draft.copy(removesAvatar = true) }) {
-                            Text(tr("Remove Photo"), color = ConduitColors.Attention)
                         }
+                    } else if (bot?.hasAvatar == true && !draft.removesAvatar) {
+                        PictureButton(tr("Remove Photo"), !preparing, ConduitColors.Attention) { draft = draft.copy(removesAvatar = true) }
                     } else if (draft.removesAvatar) {
-                        TextButton(onClick = { draft = draft.copy(removesAvatar = false) }) { Text(tr("Keep Photo"), color = ConduitColors.Accent) }
+                        PictureButton(tr("Keep Photo"), !preparing) { draft = draft.copy(removesAvatar = false) }
                     }
                 }
             }
@@ -619,7 +642,14 @@ private fun startFromTitle(source: String, roster: List<BotProfile>): String = w
 
 /** The portrait the editor shows: the picked photo, the bot's stored one, else its face. */
 @Composable
-private fun EditorPortrait(bot: BotProfile?, draft: BotEditorDraft, preview: Bitmap?, stored: androidx.compose.ui.graphics.ImageBitmap?) {
+private fun EditorPortrait(
+    bot: BotProfile?,
+    draft: BotEditorDraft,
+    preview: Bitmap?,
+    stored: androidx.compose.ui.graphics.ImageBitmap?,
+    storedMoving: ByteArray?,
+    preparing: Boolean,
+) {
     val face = StarterFaces.face(draft.face ?: bot?.starterFace ?: 0)
     val color = botColorOf(draft.color ?: bot?.shownColor) ?: toColor(face.rgb)
     Box(Modifier.size(84.dp).clip(botFaceShape()).background(color), contentAlignment = Alignment.Center) {
@@ -629,11 +659,27 @@ private fun EditorPortrait(bot: BotProfile?, draft: BotEditorDraft, preview: Bit
             else -> stored
         }
         if (shown != null) {
-            Image(bitmap = shown, contentDescription = tr("Picture"), contentScale = ContentScale.Crop, modifier = Modifier.size(84.dp))
+            BotPicture(shown, draft.newAvatarPng ?: storedMoving, contentDescription = tr("Picture"))
         } else {
             Canvas(Modifier.size(84.dp)) { drawStarterFace(face) }
         }
+        if (preparing) {
+            val label = tr("Preparing…")
+            Box(Modifier.size(84.dp).background(ConduitColors.Background.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(Modifier.size(28.dp).semantics { contentDescription = label }, color = ConduitColors.Accent, strokeWidth = 2.dp)
+            }
+        }
     }
+}
+
+@Composable
+private fun PictureButton(
+    label: String,
+    enabled: Boolean,
+    color: androidx.compose.ui.graphics.Color = ConduitColors.Accent,
+    onClick: () -> Unit,
+) {
+    TextButton(onClick = onClick, enabled = enabled) { Text(label, color = if (enabled) color else ConduitColors.TextTertiary) }
 }
 
 @Composable
@@ -718,9 +764,8 @@ internal object BotPictureNormalizer {
         if (source == null) {
             null
         } else {
-            val (x, y, side) = BotAvatarImage.centerCrop(source.width, source.height) ?: return null
-            val square = Bitmap.createBitmap(source, x, y, side, side)
-            val scaled = Bitmap.createScaledBitmap(square, BotManagement.AVATAR_EDGE, BotManagement.AVATAR_EDGE, true)
+            val scaled = AnimatedPicture.squared(source, BotManagement.AVATAR_EDGE)
+            scaled.setHasAlpha(source.hasAlpha()) // An opaque photo is stored without alpha.
             ByteArrayOutputStream().also { scaled.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
         }
     } catch (e: Exception) {

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -68,11 +70,13 @@ import app.conduit.android.ui.theme.ConduitColors
 import app.conduit.android.ui.theme.ConduitDropdownMenu
 import app.conduit.android.ui.theme.ConduitSectionHeader
 import app.conduit.android.ui.theme.ConduitSettingsCard
+import app.conduit.android.ui.theme.SettingsBadgeRow
 import app.conduit.android.ui.theme.CustomAccentColor
 import app.conduit.android.ui.theme.CustomAccentColorPick
 import app.conduit.android.ui.theme.SettingsSegmentedBar
 import app.conduit.android.ui.theme.SettingsSubpageScaffold
 import app.conduit.android.ui.theme.SettingsToggleRow
+import app.conduit.android.ui.theme.V2Tab
 import app.conduit.android.ui.theme.ThemePreference
 import app.conduit.android.ui.theme.conduitPressable
 
@@ -81,8 +85,15 @@ import app.conduit.android.ui.theme.conduitPressable
  * Theme segmented bar, Avatar shape segmented bar, and App language picker.
  */
 @Composable
-fun AppearanceSettingsScreen(onBack: () -> Unit) {
+fun AppearanceSettingsScreen(onBack: () -> Unit, unavailableTabs: Set<V2Tab> = emptySet()) {
     val context = LocalContext.current
+    var editingTabs by rememberSaveable { mutableStateOf(false) }
+    // Kept here so coming back from Edit Tabs lands where it was left.
+    val listState = rememberLazyListState()
+    if (editingTabs) {
+        TabsSettingsScreen(unavailableTabs, onBack = { editingTabs = false })
+        return
+    }
     val currentAccent = AppearanceSettings.accent
     val currentAccentLabel = when (currentAccent) {
         is AccentChoice -> currentAccent.title
@@ -93,6 +104,7 @@ fun AppearanceSettingsScreen(onBack: () -> Unit) {
     SettingsSubpageScaffold(
         title = tr("Appearance"),
         onBack = onBack,
+        listState = listState,
     ) {
         // 1. Live Preview & Accent Color
         item(key = "accent-preview") {
@@ -191,7 +203,25 @@ fun AppearanceSettingsScreen(onBack: () -> Unit) {
             }
         }
 
-        // 6. App language
+        // 6. Tabs
+        item(key = "tabs") {
+            ConduitSectionHeader(title = tr("Tabs"), horizontalPadding = 0.dp)
+            ConduitSettingsCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Box(Modifier.padding(start = 14.dp, end = 14.dp, top = 14.dp)) {
+                        Footnote(tr("Choose the order of the tabs, hide the ones you don't use, and add Pulse, Artifacts or Inbox as tabs. Conduit opens on the first tab."))
+                    }
+                    SettingsBadgeRow(
+                        title = tr("Edit Tabs"),
+                        subtitle = AppearanceSettings.tabs.shown.filterNot { it in unavailableTabs }.joinToString(" · ") { it.title },
+                        icon = Icons.Rounded.SwapHoriz,
+                        onClick = { editingTabs = true },
+                    )
+                }
+            }
+        }
+
+        // 7. App language
         item(key = "app-language") {
             ConduitSectionHeader(title = tr("App language"), horizontalPadding = 0.dp)
             ConduitSettingsCard(modifier = Modifier.fillMaxWidth()) {

@@ -30,19 +30,19 @@ class AppUpdateController(
     val currentVersionName: String,
     val repo: String = UpdatePolicy.DEFAULT_REPO,
     private val notifier: UpdateNotificationSink = UpdateNotifier(context),
+    private val isAppInForeground: () -> Boolean = { false },
+    private val client: GitHubReleaseClient = GitHubReleaseClient(
+        http = OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS)
+            .build(),
+        repo = repo,
+        userAgent = "Conduit-Android/${currentVersionName.ifBlank { "dev" }}",
+    ),
 ) {
     private val appContext = context.applicationContext
     private val installedVersion: SemanticVersion? = SemanticVersion.parse(currentVersionName)
     private val store = UpdateSettingsStore(appContext)
-    private val httpClient: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
-        .build()
-    private val client = GitHubReleaseClient(
-        http = httpClient,
-        repo = repo,
-        userAgent = "Conduit-Android/${currentVersionName.ifBlank { "dev" }}",
-    )
 
     val settings: StateFlow<UpdateSettingsValues> = store.values
 
@@ -67,15 +67,6 @@ class AppUpdateController(
     @Volatile
     private var autoPromptedTag: String? = null
 
-    /** Tracks whether at least one app Activity is currently started (foreground vs background). */
-    @Volatile
-    private var appInForeground: Boolean = false
-
-    /** Updates whether Conduit is currently visible in the foreground. */
-    fun setAppInForeground(inForeground: Boolean) {
-        appInForeground = inForeground
-    }
-
     init {
         // Delete any stale/installed APK files on startup and restore any previously
         // discovered newer release so the badge and banner survive app restarts.
@@ -88,7 +79,7 @@ class AppUpdateController(
     }
 
     /**
-     * Called when the app starts or comes to the foreground.
+     * Called when the main app opens and is unlocked.
      * Cleans stale cached APKs, refreshes connectivity/Data Saver status, and performs a
      * throttled periodic update check against GitHub Releases.
      */
@@ -244,7 +235,7 @@ class AppUpdateController(
                 }
 
                 _state.value = UpdateState.ReadyToInstall(release = release, apkPath = apkFile.absolutePath)
-                if (appInForeground) {
+                if (isAppInForeground()) {
                     notifier.cancel()
                     autoPromptedTag = release.tagName
                     promptInstall(release, apkFile)
@@ -358,7 +349,7 @@ class AppUpdateController(
             _state.value = UpdateState.ReadyToInstall(release = release, apkPath = cachedApk.absolutePath)
             val decision = UpdatePolicy.autoDownloadDecision(settings.value, _networkState.value)
             if (decision == AutoDownloadDecision.Allow && (manual || autoPromptedTag != release.tagName)) {
-                if (appInForeground) {
+                if (isAppInForeground()) {
                     notifier.cancel()
                     autoPromptedTag = release.tagName
                     promptInstall(release, cachedApk)

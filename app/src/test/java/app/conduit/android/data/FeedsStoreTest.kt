@@ -61,6 +61,57 @@ class FeedsStoreTest {
         assertFalse(store.state.value.hasCriticalUnread)
     }
 
+    @Test fun theNewestUnreadCriticalReportShowsUntilItIsRead() = runStoreTest {
+        val feed = host.feed(1, "Home monitoring")
+        host.report(host.feed(2, "Noise") { it.copy(muted = true) }, 9, "Muted", severity = FeedSeverity.CRITICAL)
+        host.report(feed, 1, "Disk full", severity = FeedSeverity.CRITICAL)
+        host.report(feed, 2, "Server offline", severity = FeedSeverity.CRITICAL)
+        host.report(feed, 3, "Backup slow", severity = FeedSeverity.WARNING)
+        val store = store()
+        store.refresh()
+        assertEquals(null, store.state.value.critical("default"))
+        assertTrue(store.readCritical("default"))
+        val offline = store.state.value.critical("default")!!
+        assertEquals("Server offline", offline.report.title)
+
+        host.before = { if (it.path.endsWith("/reports")) throw DashboardHttpException(502, "bad gateway") }
+        assertFalse(store.readCritical("default"))
+        assertEquals("a failed read keeps it", offline, store.state.value.critical("default"))
+        host.before = {}
+
+        store.mark("home", offline, read = true)
+        assertEquals(null, store.state.value.critical("default"))
+        store.refresh()
+        store.readCritical("default")
+        assertEquals("Disk full", store.state.value.critical("default")!!.report.title)
+        store.readAll("home", feed.id, mapOf("default" to 3.0))
+        assertEquals(null, store.state.value.critical("default"))
+    }
+
+    @Test fun aLateReadAllForAnotherDashboardLeavesThisOnesCriticalReport() = runStoreTest {
+        val other = hosts.getValue("other")
+        other.report(other.feed(1, "Home monitoring"), 1, "Server offline", severity = FeedSeverity.CRITICAL)
+        val store = store()
+        store.refresh()
+        val held = CompletableDeferred<Unit>()
+        host.before = { if (it.path.endsWith("/reports/read-all")) held.await() }
+        val all = launch { store.readAll("home", null, mapOf("default" to 9.0)) }
+        dashboard = "other"
+        store.refresh()
+        store.readCritical("default")
+        held.complete(Unit)
+        all.join()
+        assertEquals("Server offline", store.state.value.critical("default")!!.report.title)
+    }
+
+    @Test fun reportsAreOnlyReadWhereSomethingIsCritical() = runStoreTest {
+        host.report(host.feed(1, "Backups"), 1, "Slow", severity = FeedSeverity.WARNING)
+        val store = store()
+        store.refresh()
+        assertTrue(store.readCritical("default"))
+        assertEquals(0, host.reads("/reports"))
+    }
+
     @Test fun theMailboxShowsOnceAFeedExistsOrNothingAnswers() = runStoreTest {
         val store = store()
         store.refresh()

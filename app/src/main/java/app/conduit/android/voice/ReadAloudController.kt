@@ -48,7 +48,7 @@ class ReadAloudController(
     var speed: ReadAloudSpeed by mutableStateOf(prefs.readAloudSpeed)
         private set
 
-    private val speaker = ReplySpeaker(context, backend)
+    private var speaker = ReplySpeaker(context, backend)
     private var activeStream: ReplySpeaker.Stream? = null
     private var activeSerial = 0L
 
@@ -200,6 +200,30 @@ class ReadAloudController(
         nowReading = NowReading(messageId, SpokenText.title(content))
         val serial = ++activeSerial
         pauseWake { beginPlayback(serial, messageId, content, finish) }
+    }
+
+    /** Adopts an already-playing [incoming] speaker without interrupting audio; returns false if idle. */
+    fun adopt(messageId: String, content: String, incoming: ReplySpeaker): Boolean {
+        val serial = activeSerial + 1
+        val started = incoming.transferCallbacks(
+            onStart = { if (activeSerial == serial && state is State.Preparing) state = State.Playing(nowReading?.messageId ?: messageId) },
+            onEnd = { outcome ->
+                if (activeSerial != serial) return@transferCallbacks
+                val endId = nowReading?.messageId ?: messageId
+                finishReading(if (outcome is ReplySpeaker.Outcome.Failed) State.Failed(endId, outcome.message) else State.Idle)
+            },
+        ) ?: return false
+        InlineAudio.pause()
+        if (autoId != null) { autoStoppedId = autoId; clearAuto() }
+        activeSerial = serial; activeStream = null
+        if (speaker !== incoming) { val prev = speaker; speaker = incoming; prev.shutdown() }
+        isPaused = incoming.isPaused
+        speed = ReadAloudSpeed.closest(incoming.rate)
+        nowReading = NowReading(messageId, SpokenText.title(content))
+        // Paused before its first sound, it must still be resumable from the player.
+        state = if (started || isPaused) State.Playing(messageId) else State.Preparing(messageId)
+        pauseWake {}
+        return true
     }
 
     private fun beginPlayback(serial: Long, messageId: String, content: String, finish: Boolean) {

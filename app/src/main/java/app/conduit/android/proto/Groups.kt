@@ -77,14 +77,17 @@ data class GroupActor(
     val profile: String?,
     val displayName: String?,
 ) {
+    /** The member with this id, else the only one with it as profile: a peer's id can be the profile of one of our bots. */
+    fun memberIn(members: List<GroupMember>): GroupMember? {
+        val key = id.trim().ifEmpty { return null }
+        return members.firstOrNull { it.memberId.equals(key, ignoreCase = true) }
+            ?: members.filter { it.profile.equals(key, ignoreCase = true) }.singleOrNull()
+    }
+
     /** A member's label, matched on id or profile only (iOS `displayLabel`). */
     fun displayLabel(members: List<GroupMember>): String {
-        val key = id.trim()
-        if (kind == "member" && key.isNotEmpty()) {
-            val member = members.firstOrNull {
-                it.memberId.equals(key, ignoreCase = true) || it.profile.equals(key, ignoreCase = true)
-            }
-            val name = member?.let { listOf(it.displayName, it.handle, it.profile, it.memberId) }
+        if (kind == "member") {
+            val name = memberIn(members)?.let { listOf(it.displayName, it.handle, it.profile, it.memberId) }
                 ?.firstOrNull { !it.isNullOrEmpty() }
             if (name != null) return name
         }

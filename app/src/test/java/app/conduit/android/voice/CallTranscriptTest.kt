@@ -52,6 +52,20 @@ class CallTranscriptTest {
         assertEquals(emptyList<String>(), lines())
     }
 
+    @Test fun `both sides can hold a line open at once`() {
+        val user = transcript.hold(isUser = true, " Turn on")
+        val model = transcript.hold(isUser = false, "Sure")
+        transcript.revise(user, "Turn on the light")
+        transcript.revise(model, "Sure.")
+        assertEquals(listOf("U:Turn on the light", "H:Sure."), lines())
+        transcript.close(model, keep = true)
+        assertEquals("the user's line may still change", emptyList<CallTranscriptEntry>(), transcript.settled)
+        transcript.close(user, keep = true)
+        assertEquals(2, transcript.settled.size)
+        transcript.close(transcript.hold(isUser = true, "."), keep = false)
+        assertEquals("a noise", 2, transcript.entries.size)
+    }
+
     @Test fun `a whole utterance takes the place of what was heard of it`() {
         transcript.heard("what is", spaced = true)
         transcript.heard("the wether", spaced = true)

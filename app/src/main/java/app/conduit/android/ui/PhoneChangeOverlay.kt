@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -224,7 +223,7 @@ object PhoneChangeWording {
 }
 
 @Composable
-private fun Modifier.floatingBanner(radius: Dp, borderColor: Color, elevation: Dp): Modifier {
+internal fun Modifier.floatingBanner(radius: Dp, borderColor: Color, elevation: Dp): Modifier {
     val shape = RoundedCornerShape(radius)
     return widthIn(max = ConduitReadableWidth.BANNER_MAX)
         .fillMaxWidth()
@@ -232,6 +231,18 @@ private fun Modifier.floatingBanner(radius: Dp, borderColor: Color, elevation: D
         .clip(shape)
         .background(MaterialTheme.colorScheme.surface)
         .border(0.5.dp, borderColor, shape)
+}
+
+@Composable
+internal fun BannerCloseButton(onClick: () -> Unit) {
+    val close = tr("Close")
+    Box(
+        modifier = Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = close },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Icons.Rounded.Close, contentDescription = null, tint = ConduitColors.TextSecondary, modifier = Modifier.size(18.dp))
+    }
 }
 
 /** App-wide top overlay showing the oldest pending [PhoneChangeCard], [PhoneAutoAddedBanner], and [PhoneChangeErrorBanner]. */
@@ -262,7 +273,7 @@ fun PhoneChangeOverlay(controller: PhoneSyncController, modifier: Modifier = Mod
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (hasContent) Modifier.statusBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp) else Modifier),
+            .then(if (hasContent) Modifier.padding(horizontal = 12.dp, vertical = 6.dp) else Modifier),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -402,7 +413,6 @@ fun PhoneAutoAddedBanner(
     onOpenClock: () -> Unit = {},
 ) {
     val view = LocalView.current
-    val closeDesc = tr("Close")
     Row(
         modifier = modifier
             .floatingBanner(ConduitRadius.Banner, ConduitColors.Success.copy(alpha = 0.35f), 6.dp)
@@ -439,20 +449,13 @@ fun PhoneAutoAddedBanner(
             added.canUndo -> TextButton(onClick = { Haptics.selection(view); onUndo() }) { Text(tr("Undo"), color = ConduitColors.Accent, fontWeight = FontWeight.SemiBold) }
             added.isTimer && canOpenClock -> TextButton(onClick = { Haptics.selection(view); onOpenClock() }) { Text(tr("Clock"), color = ConduitColors.Accent, fontWeight = FontWeight.SemiBold) }
         }
-        Box(
-            modifier = Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onDismiss)
-                .semantics { contentDescription = closeDesc },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Rounded.Close, contentDescription = null, tint = ConduitColors.TextSecondary, modifier = Modifier.size(18.dp))
-        }
+        BannerCloseButton(onDismiss)
     }
 }
 
 /** Dismissible error banner shown when an approved phone change fails on this device. */
 @Composable
 fun PhoneChangeErrorBanner(error: PhoneChangeFailure, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
-    val closeDesc = tr("Close")
     Row(
         modifier = modifier
             .floatingBanner(ConduitRadius.Banner, ConduitColors.Destructive.copy(alpha = 0.35f), 6.dp)
@@ -462,12 +465,6 @@ fun PhoneChangeErrorBanner(error: PhoneChangeFailure, onDismiss: () -> Unit, mod
     ) {
         Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = ConduitColors.Destructive, modifier = Modifier.size(18.dp))
         Text(error.message, style = MaterialTheme.typography.bodySmall, color = ConduitColors.TextPrimary, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        Box(
-            modifier = Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onDismiss)
-                .semantics { contentDescription = closeDesc },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Rounded.Close, contentDescription = null, tint = ConduitColors.TextSecondary, modifier = Modifier.size(18.dp))
-        }
+        BannerCloseButton(onDismiss)
     }
 }

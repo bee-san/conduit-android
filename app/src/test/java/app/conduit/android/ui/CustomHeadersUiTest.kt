@@ -1,6 +1,7 @@
 package app.conduit.android.ui
 
 import android.app.Application
+import android.os.Looper
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -23,6 +24,7 @@ import app.conduit.android.net.CustomHeaderStore
 import app.conduit.android.net.SocketState
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -30,6 +32,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** The Extra headers editor and the two places that open it. */
 @RunWith(RobolectricTestRunner::class)
@@ -42,7 +46,29 @@ class CustomHeadersUiTest {
     private var closed = false
 
     @Before @After fun reset() {
-        CustomHeaderStore.shared = CustomHeaderStore { InMemoryRegistryStorage() }
+        CustomHeaderStore.shared = CustomHeaderStore { InMemoryRegistryStorage() }.apply { load() }
+    }
+
+    /** A store with one saved header whose file is opened by whoever asks first, on [openedOn], and only after [release]. */
+    private inner class SlowStore {
+        val release = CountDownLatch(1)
+        @Volatile var openedOn: Thread? = null
+
+        init {
+            val file = InMemoryRegistryStorage()
+            CustomHeaderStore { file }.setHeaders(server, listOf(CustomHeader("X-Saved", "1")))
+            CustomHeaderStore.shared = CustomHeaderStore {
+                openedOn = Thread.currentThread()
+                // Never holds up the main thread, so that a wrong one fails the test and doesn't hang it.
+                if (openedOn != Looper.getMainLooper().thread) release.await(5, TimeUnit.SECONDS)
+                file
+            }
+        }
+
+        fun assertOpensOffTheMainThread() {
+            compose.waitUntil(5_000) { openedOn != null }
+            assertNotEquals(Looper.getMainLooper().thread, openedOn)
+        }
     }
 
     private fun editor(serverUrl: String = server) = compose.setContent {
@@ -136,6 +162,44 @@ class CustomHeadersUiTest {
 
         assertEquals(emptyList<CustomHeader>(), saved)
         compose.onNodeWithText("Add headers").assertIsDisplayed()
+    }
+
+    @Test
+    fun `the editor opens the file off the main thread and can't save before it has the headers`() {
+        val store = SlowStore()
+        editor()
+        store.assertOpensOffTheMainThread()
+        compose.onNodeWithText("Save").assertDoesNotExist()
+
+        store.release.countDown()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("X-Saved").fetchSemanticsNodes().isNotEmpty() }
+        tap("Save")
+        assertEquals(listOf(CustomHeader("X-Saved", "1")), saved)
+    }
+
+    @Test
+    fun `Settings opens the file off the main thread`() {
+        val store = SlowStore()
+        compose.setContent {
+            ConduitTheme { ConnectionSettingsScreen(server, SocketState.Open, onReconnect = {}, onSignOut = {}, onBack = {}) }
+        }
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Extra headers"))
+        store.assertOpensOffTheMainThread()
+
+        store.release.countDown()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("X-Saved").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test
+    fun `sign-in opens the file off the main thread`() {
+        val store = SlowStore()
+        val viewModel = SignInViewModel(FakeConnection(), SignInViewModelTest.FakeAuthSource())
+        viewModel.onUrlChange(server)
+        compose.setContent { ConduitTheme { SignInScreen(viewModel, onSignedIn = {}) } }
+        store.assertOpensOffTheMainThread()
+
+        store.release.countDown()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("1").fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test

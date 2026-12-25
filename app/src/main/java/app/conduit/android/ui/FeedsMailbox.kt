@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -50,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
@@ -64,6 +66,8 @@ import androidx.navigation.NavType
 import androidx.navigation.navArgument
 import app.conduit.android.data.FeedLists
 import app.conduit.android.data.FeedLook
+import app.conduit.android.data.FeedOrder
+import app.conduit.android.data.FeedOrders
 import app.conduit.android.data.FeedRow
 import app.conduit.android.data.FeedSeverity
 import app.conduit.android.data.FeedsState
@@ -155,6 +159,8 @@ fun InboxHome(
     }
     val scope = rememberCoroutineScope()
     var notice by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val orders by FeedOrders.saved.collectAsStateWithLifecycle()
     FeedsMailbox(
         state = state,
         scheduledUnread = inbox.unreadCount.takeIf { !inbox.unsupported },
@@ -177,6 +183,8 @@ fun InboxHome(
             }
         },
         onBack = onBack.takeIf { showBackButton },
+        order = orders[state.dashboardId] ?: FeedOrder(),
+        onOrder = { order -> state.dashboardId?.let { FeedOrders.save(context, it, order) } },
     )
 }
 
@@ -193,11 +201,15 @@ internal fun FeedsMailbox(
     onMarkAllRead: (FeedRow) -> Unit,
     onChange: (FeedRow, JsonObject) -> Unit,
     onBack: (() -> Unit)?,
+    order: FeedOrder = FeedOrder(),
+    onOrder: (FeedOrder) -> Unit = {},
 ) {
+    var reordering by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     val searches = state.rows.size > SEARCH_FROM
     val searching = searches && query.isNotBlank()
     val looks = rememberFeedLooks(state.rows)
+    val view = LocalView.current
 
     fun LazyListScope.feeds(rows: List<FeedRow>, header: String?) {
         if (rows.isEmpty()) return
@@ -222,6 +234,9 @@ internal fun FeedsMailbox(
         onNoticeShown = onNoticeShown,
         onRefresh = onRefresh,
         actions = {
+            if (FeedLists.canReorder(FeedLists.sections(state.rows, order)) || !order.isAutomatic) {
+                ConduitCapsuleIconButton(Icons.Rounded.SwapVert, tr("Reorder"), { Haptics.selection(view); reordering = true })
+            }
             ConduitCapsuleIconButton(Icons.Rounded.Add, tr("New Feed"), { onNavigate(FeedRoutes.newFeed(state.dashboardId)) })
         },
     ) {
@@ -258,11 +273,20 @@ internal fun FeedsMailbox(
                 onAction = onRefresh,
             )
         }
-        val parts = FeedLists.sections(state.rows)
+        val parts = FeedLists.sections(state.rows, order)
         feeds(parts.pinned, tr("Pinned"))
         parts.groups.forEach { (name, rows) -> feeds(rows, name) }
         feeds(parts.loose, tr("Feeds"))
         feeds(parts.muted, tr("Muted"))
+    }
+    if (reordering) {
+        ReorderFeedsSheet(
+            sections = FeedLists.sections(state.rows, order),
+            looks = looks,
+            order = order,
+            onOrder = onOrder,
+            onDismiss = { reordering = false },
+        )
     }
 }
 

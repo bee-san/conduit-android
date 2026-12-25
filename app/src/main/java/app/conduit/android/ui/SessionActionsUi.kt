@@ -69,6 +69,7 @@ sealed interface SessionAction {
     data object MuteOneHour : SessionAction
     data object MuteOneDay : SessionAction
     data object MuteUntilUnmuted : SessionAction
+    data object Category : SessionAction
     data object Archive : SessionAction
     data object Delete : SessionAction
 }

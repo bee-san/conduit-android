@@ -6,7 +6,9 @@ import android.os.Build
 import android.util.Log
 import android.widget.Toast
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -60,6 +62,7 @@ import app.conduit.android.launch.ScreenQuestionPolicy
 import app.conduit.android.launch.ScreenQuestionRequest
 import app.conduit.android.data.ConnectionSetupHandoff
 import app.conduit.android.launch.SessionLinkBus
+import app.conduit.android.launch.VoiceSettingsLinkBus
 import app.conduit.android.launch.ShareDraftBus
 import app.conduit.android.launch.SharedPictureKind
 import app.conduit.android.launch.ThingLookupBus
@@ -75,6 +78,7 @@ import app.conduit.android.data.BotWorkStore
 import app.conduit.android.data.ChatMutesApi
 import app.conduit.android.data.Credentials
 import app.conduit.android.data.DiagLog
+import app.conduit.android.data.HiddenChatSources
 import app.conduit.android.data.InstallationId
 import app.conduit.android.data.ModelPickerPrefs
 import app.conduit.android.data.ProviderInfo
@@ -555,6 +559,14 @@ fun AppNav(
         BotLinkBus.consume()
     }
 
+    // A conduit://settings/voice link in a chat opens Voice settings over it, so Back returns there.
+    val voiceSettingsLink by VoiceSettingsLinkBus.pending.collectAsStateWithLifecycle()
+    LaunchedEffect(voiceSettingsLink, signedInRoute) {
+        if (!voiceSettingsLink || !signedInRoute) return@LaunchedEffect
+        nav.navigate(ROUTE_VOICE_SETTINGS) { launchSingleTop = true }
+        VoiceSettingsLinkBus.consume()
+    }
+
     // A conduit://new?profile=<name> handoff keeps the requested profile local
     // to the new chat route without switching shared connection credentials.
     val newChatProfile by NewChatLinkBus.pending.collectAsStateWithLifecycle()
@@ -628,9 +640,13 @@ fun AppNav(
         ThingLookupBus.consume()
     }
 
+    // Why a parked screenshot is still waiting; gone once it is taken.
+    var screenshotNotice by remember { mutableStateOf<String?>(null) }
+
     // Ask Hermes About Screen: routes an incoming or parked screenshot once signed in and connected.
     suspend fun routeScreenQuestion(request: ScreenQuestionRequest, resumingParked: Boolean) {
-        fun toast(msg: String, length: Int = Toast.LENGTH_SHORT) = Toast.makeText(app, msg, length).show()
+        screenshotNotice = null // It was about an earlier screenshot, or about this one's wait.
+        fun toast(msg: String) = Toast.makeText(app, msg, Toast.LENGTH_SHORT).show()
         val activeDashboardId = app.dashboardRegistry.activeId()
         fun isStillValid(): Boolean = app.screenQuestions.canRetainInFlight(
             request = request,
@@ -712,10 +728,8 @@ fun AppNav(
                 targetId = created?.stored?.ifBlank { created.live.orEmpty() }.orEmpty()
                 if (targetId.isEmpty()) {
                     app.screenQuestions.park(request, profile = requestedProfile, dashboardId = activeDashboardId)
-                    toast(
-                        tr("Hermes could not start a chat for the screenshot. It's kept and will be attached once Hermes is ready."),
-                        Toast.LENGTH_LONG,
-                    )
+                    screenshotNotice =
+                        tr("Hermes could not start a chat for the screenshot. It's kept and will be attached once Hermes is ready.")
                     return
                 }
                 targetAliases = listOfNotNull(created?.live, created?.stored)
@@ -731,11 +745,13 @@ fun AppNav(
             attached = true
             val question = request.question?.trim()?.takeIf { it.isNotEmpty() }
             val voiceActiveNow = VoiceLaunch.active
+            // Asked again here: Hermes may have taken longer than the launch window to start the chat.
+            val waitsInComposer = resumingParked || ScreenQuestionPolicy.isLate(request, System.currentTimeMillis())
             when {
                 question != null -> {
                     val autoSend = ScreenQuestionPolicy.shouldAutoSendQuestion(
                         request = request,
-                        resumingParked = resumingParked,
+                        resumingParked = waitsInComposer,
                         chatBusy = chatBusy,
                         isSlashCommand = Parse.parseSlashCommand(question) != null,
                     )
@@ -751,7 +767,7 @@ fun AppNav(
                 inCurrentChat && voiceActiveNow -> Unit
                 ScreenQuestionPolicy.shouldStartVoice(
                     request = request,
-                    resumingParked = resumingParked,
+                    resumingParked = waitsInComposer,
                     chatBusy = chatBusy,
                     voiceActive = voiceActiveNow,
                     hasActiveCall = hasActiveCall(),
@@ -795,18 +811,36 @@ fun AppNav(
                 }
                 return@collectLatest
             }
-            routeScreenQuestion(taken, resumingParked = false)
+            routeScreenQuestion(taken, resumingParked = ScreenQuestionPolicy.isLate(taken, System.currentTimeMillis()))
         }
     }
 
-    // Keyed on signedInRoute + appSocketState (not parked itself) so a failed createSession
-    // re-parks cleanly and waits for the next reconnect instead of looping.
-    LaunchedEffect(signedInRoute, appSocketState) {
-        if (!signedInRoute || appSocketState != SocketState.Open) return@LaunchedEffect
-        val taken = app.screenQuestions.takeParked(app.dashboardRegistry.activeId()) ?: return@LaunchedEffect
-        val isLate = System.currentTimeMillis() - taken.request.enqueuedAtMs >= ScreenQuestionPolicy.INCOMING_TTL_MS
-        val isOffScreen = !app.screenQuestions.isForeground
-        routeScreenQuestion(taken.request, resumingParked = isLate || isOffScreen)
+    // Follows the socket (not parked itself) so a failed createSession re-parks cleanly and waits
+    // for the next reconnect instead of looping. The socket's own state, not the composed one: that
+    // stands still off screen, and a reconnect there would leave the screenshot parked.
+    LaunchedEffect(signedInRoute) {
+        if (!signedInRoute) return@LaunchedEffect
+        connection.state.collectLatest { socket ->
+            if (socket != SocketState.Open) return@collectLatest
+            val taken = app.screenQuestions.takeParked(app.dashboardRegistry.activeId()) ?: return@collectLatest
+            val isLate = ScreenQuestionPolicy.isLate(taken.request, System.currentTimeMillis())
+            val isOffScreen = !app.screenQuestions.isForeground
+            routeScreenQuestion(taken.request, resumingParked = isLate || isOffScreen)
+        }
+    }
+
+    // Hermes stayed away for the whole launch window: say where the screenshot is (iOS `screenQuestionFailureMessage`).
+    LaunchedEffect(Unit) {
+        app.screenQuestions.parked.collectLatest { waiting ->
+            if (waiting == null) {
+                screenshotNotice = null
+                return@collectLatest
+            }
+            delay(ScreenQuestionPolicy.LAUNCH_WINDOW_MS - (System.currentTimeMillis() - waiting.request.enqueuedAtMs))
+            if (connection.state.value == SocketState.Open) return@collectLatest
+            screenshotNotice =
+                tr("Conduit couldn't reach Hermes. Your screenshot is kept and will be attached to a chat when Hermes is back.")
+        }
     }
 
     // A wake phrase opens the voice conversation where [wakeVoiceTarget] says. Detecting it stopped
@@ -999,6 +1033,17 @@ fun AppNav(
                                 },
                                 profile = { connection.savedCredentials()?.profile ?: "default" },
                             ),
+                            categoryStore = app.chatCategories,
+                            hiddenSources = HiddenChatSources(HiddenChatSources.prefs(app)) { profile ->
+                                BotOrderSync(
+                                    request = { method, path, body ->
+                                        app.connection.dashboardPluginRequest(method, path, profile, emptyList(), body)
+                                    },
+                                    installationId = { InstallationId.of(app) },
+                                    deviceName = Build.MODEL.orEmpty(),
+                                    key = HiddenChatSources.SYNC_KEY,
+                                )
+                            },
                         )
                     }
                 },
@@ -1110,7 +1155,7 @@ fun AppNav(
             val vm: ProjectsViewModel = viewModel(
                 key = "projects",
                 factory = viewModelFactory {
-                    initializer { ProjectsViewModel(connection, app.credentialStore, app.botWorkStore) }
+                    initializer { ProjectsViewModel(connection, app.credentialStore, app.botWorkStore, app.chatCategories) }
                 },
             )
             ProjectsScreen(
@@ -1151,6 +1196,11 @@ fun AppNav(
                 onBack = { nav.popBackStack() },
                 pluginCapabilities = pluginCaps,
             )
+        }
+
+        // --- Settings > Voice (from a conduit://settings/voice link in a chat) ---
+        composable(ROUTE_VOICE_SETTINGS) {
+            VoiceSettingsScreen(onBack = { nav.popBackStack() })
         }
 
         // --- One agent-built widget's page (#365): preview, edit in chat, permissions, delete ---
@@ -1204,6 +1254,7 @@ fun AppNav(
                         screenQuestions = app.screenQuestions,
                         dashboardIdProvider = { app.dashboardRegistry.activeId() },
                         hermesInboxStore = app.hermesInboxStore,
+                        categoryStore = app.chatCategories,
                     )
                 },
             )
@@ -1242,6 +1293,7 @@ fun AppNav(
                         screenQuestions = app.screenQuestions,
                         dashboardIdProvider = { app.dashboardRegistry.activeId() },
                         hermesInboxStore = app.hermesInboxStore,
+                        categoryStore = app.chatCategories,
                     )
                 },
             )
@@ -1274,6 +1326,7 @@ fun AppNav(
                         screenQuestions = app.screenQuestions,
                         dashboardIdProvider = { app.dashboardRegistry.activeId() },
                         hermesInboxStore = app.hermesInboxStore,
+                        categoryStore = app.chatCategories,
                     )
                 },
             )
@@ -1319,6 +1372,7 @@ fun AppNav(
                         screenQuestions = app.screenQuestions,
                         dashboardIdProvider = { app.dashboardRegistry.activeId() },
                         hermesInboxStore = app.hermesInboxStore,
+                        categoryStore = app.chatCategories,
                     )
                 },
             )
@@ -1383,6 +1437,24 @@ fun AppNav(
             )
         }
 
+        // --- Browse Apps, from a chat's apps card ---
+        composable(
+            route = ROUTE_HOSTED_APPS,
+            arguments = listOf(
+                navArgument(ARG_SUGGESTED) { type = NavType.StringType; defaultValue = "" },
+                navArgument(ARG_PROFILE) { type = NavType.StringType; defaultValue = "" },
+            ),
+        ) { entry ->
+            val apps = rememberHostedApps(connection, entry.arguments?.getString(ARG_PROFILE))
+            val socket by connection.state.collectAsStateWithLifecycle()
+            if (apps != null) {
+                HostedAppsScreen(
+                    apps, connected = socket == SocketState.Open, onBack = { nav.popBackStack() },
+                    suggested = entry.arguments?.getString(ARG_SUGGESTED).orEmpty().split(',').filter { it.isNotEmpty() },
+                )
+            }
+        }
+
         // --- Bot Editor (from Bot Chat's ⋯ > Edit Bot) ---
         composable(
             route = ROUTE_BOT_EDITOR,
@@ -1425,6 +1497,7 @@ fun AppNav(
                             dashboardIdProvider = { app.activeWorkDashboardScope() },
                             servesBotWorkstreamsProvider = { connection.servesBotWorkstreams },
                             onBotsIndexed = { bots -> app.chatShortcuts.updateBots(bots) },
+                            onBotDeleted = app.chatCategories::forgetProfile,
                         )
                     }
                 },
@@ -1585,10 +1658,11 @@ fun AppNav(
 
         }
         if (signedInRoute) {
-            PhoneChangeOverlay(
-                controller = app.phoneSyncController,
-                modifier = Modifier.align(Alignment.TopCenter),
-            )
+            Column(modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding()) {
+                PhoneChangeOverlay(controller = app.phoneSyncController)
+                AgentSettingsOverlay(app.agentSettings)
+                screenshotNotice?.let { ScreenshotWaitingBanner(it, onDismiss = { screenshotNotice = null }) }
+            }
         }
     }
 }
@@ -1753,6 +1827,7 @@ private fun ChatRoute(
                 onOpenArtifacts = { ids, folder ->
                     nav.navigate(artifactsRoute(ids, folder, viewModel.activeProfile))
                 },
+                onBrowseApps = { nav.navigate(hostedAppsRoute(it, viewModel.activeProfile)) },
                 botWorkStore = app.botWorkStore,
                 needsYouStore = app.needsYouStore,
                 initialOpenWorkPanel = initialOpenWorkPanel,
@@ -2084,6 +2159,9 @@ private fun artifactsRoute(sessionIds: List<String>, folder: String?, profile: S
     "artifacts?$ARG_SESSIONS=${Uri.encode(sessionIds.joinToString(","))}" +
         "&$ARG_FOLDER=${Uri.encode(folder.orEmpty())}&$ARG_PROFILE=${Uri.encode(profile.orEmpty())}"
 
+private fun hostedAppsRoute(suggested: List<String>, profile: String?): String =
+    "hosted-apps?$ARG_SUGGESTED=${Uri.encode(suggested.joinToString(","))}&$ARG_PROFILE=${Uri.encode(profile.orEmpty())}"
+
 private fun projectChatRoute(cwd: String, profile: String?): String =
     "project-chat?$ARG_CWD=${Uri.encode(cwd)}&$ARG_PROFILE=${Uri.encode(profile.orEmpty())}"
 
@@ -2133,6 +2211,7 @@ private const val ARG_SETTINGS = "settings"
 private const val ARG_PATH = "path"
 private const val ARG_SESSIONS = "sessions"
 private const val ARG_FOLDER = "folder"
+private const val ARG_SUGGESTED = "suggested"
 private const val ARG_NAME = "name"
 private const val ARG_ROOM = "room"
 
@@ -2142,6 +2221,7 @@ private const val ROUTE_PROJECTS = "projects"
 private const val ROUTE_PULSE = "pulse?$ARG_SETTINGS={$ARG_SETTINGS}"
 internal const val ROUTE_INBOX = "inbox"
 private const val ROUTE_PHONE_SETTINGS = "phone-settings"
+private const val ROUTE_VOICE_SETTINGS = "voice-settings"
 private const val ROUTE_PAIR_COMPUTER = "pair-computer"
 private const val ARG_WIDGET = "widgetId"
 private const val ROUTE_AGENT_WIDGET = "widget-agent/{$ARG_WIDGET}"
@@ -2153,6 +2233,7 @@ private const val ARG_PROFILE = ChatStoredRoute.ARG_PROFILE
 private const val ROUTE_CHAT_NEW_PROFILED = "chat/new?$ARG_PROFILE={$ARG_PROFILE}"
 private const val ROUTE_WORKSPACE = "workspace?$ARG_PATH={$ARG_PATH}&$ARG_PROFILE={$ARG_PROFILE}"
 private const val ROUTE_ARTIFACTS = "artifacts?$ARG_SESSIONS={$ARG_SESSIONS}&$ARG_FOLDER={$ARG_FOLDER}&$ARG_PROFILE={$ARG_PROFILE}"
+private const val ROUTE_HOSTED_APPS = "hosted-apps?$ARG_SUGGESTED={$ARG_SUGGESTED}&$ARG_PROFILE={$ARG_PROFILE}"
 private const val ROUTE_CHAT_IN_FOLDER = "project-chat?$ARG_CWD={$ARG_CWD}&$ARG_PROFILE={$ARG_PROFILE}"
 private const val ROUTE_BOT_EDITOR = "bot-editor/{$ARG_PROFILE}"
 private const val ROUTE_BOT_WORK_SETTINGS = "bot-work-settings/{$ARG_PROFILE}?$ARG_NAME={$ARG_NAME}"

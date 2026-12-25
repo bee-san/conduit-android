@@ -16,10 +16,12 @@ import androidx.lifecycle.*
 import app.conduit.android.ConduitApp
 import app.conduit.android.MainActivity
 import app.conduit.android.data.*
+import app.conduit.android.launch.VoiceSettingsLinkBus
 import app.conduit.android.net.runCatchingDashboard
 import app.conduit.android.proto.Role
 import app.conduit.android.push.VisibleChat
 import app.conduit.android.ui.*
+import app.conduit.android.voice.ReplySpeaker
 import java.io.ByteArrayOutputStream
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
@@ -45,10 +47,11 @@ internal object AssistantActivityTestHooks {
     @Volatile var biometric: (suspend (FragmentActivity, String) -> Boolean)? = null
     @Volatile var onVisibleChat: ((profile: String, sessionIds: Set<String>) -> Unit)? = null
     @Volatile var onVisibleChatCleared: (() -> Unit)? = null
+    @Volatile var onAdoptSpeech: ((messageId: String, text: String, speaker: ReplySpeaker) -> Boolean)? = null
 
     fun reset() {
         signedIn = null; locked = null; appLockEnabled = null; keyguardLocked = null
-        contextStore = null; biometric = null; onVisibleChat = null; onVisibleChatCleared = null
+        contextStore = null; biometric = null; onVisibleChat = null; onVisibleChatCleared = null; onAdoptSpeech = null
     }
 }
 
@@ -84,6 +87,7 @@ class AssistantActivity : FragmentActivity() {
     private var receiverRegistered = false
     private var launchId = UUID.randomUUID().toString()
     @Volatile internal var activeDictation: AssistantDictationController? = null
+    @Volatile internal var activeSpeech: AssistantSpeech? = null
 
     private val screenOffReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) { if (intent?.action == Intent.ACTION_SCREEN_OFF) closeOverlay() }
@@ -98,6 +102,8 @@ class AssistantActivity : FragmentActivity() {
         launchId = savedInstanceState?.getString(EXTRA_LAUNCH_ID) ?: launchId
         setContent { ConduitTheme { AssistantOverlay(this) } }
         lifecycleScope.launch { contextStore?.lockShown?.collect { closeOverlay() } }
+        // Only a tap in the overlay itself: one in Conduit's own chats finds this activity paused.
+        lifecycleScope.launch { VoiceSettingsLinkBus.pending.collect { if (it && lifecycle.currentState == Lifecycle.State.RESUMED) openVoiceSettings() } }
         receiverRegistered = runCatching {
             ContextCompat.registerReceiver(this, screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
             true
@@ -155,6 +161,7 @@ class AssistantActivity : FragmentActivity() {
             receiverRegistered = false
         }
         activeDictation = null
+        activeSpeech = null
         if (isFinishing) contextStore?.clear()
         super.onDestroy()
     }
@@ -279,7 +286,7 @@ class AssistantActivity : FragmentActivity() {
 
     internal fun sendPrompt(question: String, attachScreenText: Boolean, attachScreenshot: Boolean, onSent: () -> Unit, spoken: Boolean = false, onError: () -> Unit = {}) {
         val current = session ?: return
-        if (loadingConversation || sendingPrompt) return
+        if (loadingConversation || sendingPrompt) { onError(); return }
         val snapshot = contextStore?.forToken(token); val screen = snapshot?.screen; val text = question.trim()
         val useText = attachScreenText && screen?.hasContent == true && !lockScreenMode
         val useShot = attachScreenshot && snapshot?.screenshot != null && !lockScreenMode
@@ -349,10 +356,19 @@ class AssistantActivity : FragmentActivity() {
 
     internal fun openInConduit() = openConduit(startVoiceCall = false)
     internal fun openLiveCallInConduit() = openConduit(startVoiceCall = true)
-    private fun openConduit(startVoiceCall: Boolean) {
-        if (lockScreenMode && keyguard?.isKeyguardLocked == true) dismissKeyguardThen(onCancelled = {}) { launchMainActivity(startVoiceCall) }
-        else launchMainActivity(startVoiceCall)
+    private fun openConduit(startVoiceCall: Boolean) = unlockedThen { launchMainActivity(startVoiceCall) }
+
+    /** Hermes' link to Voice settings, tapped in the overlay: AppNav opens them once Conduit is in front. */
+    private fun openVoiceSettings() = unlockedThen(onCancelled = VoiceSettingsLinkBus::consume) {
+        runCatching { startActivity(mainActivityIntent()) }.onFailure { VoiceSettingsLinkBus.consume() }
+        closeOverlay()
     }
+
+    private fun unlockedThen(onCancelled: () -> Unit = {}, open: () -> Unit) =
+        if (lockScreenMode && keyguard?.isKeyguardLocked == true) dismissKeyguardThen(onCancelled, open) else open()
+
+    private fun mainActivityIntent() = Intent(this, MainActivity::class.java)
+        .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
 
     private fun launchMainActivity(startVoiceCall: Boolean) {
         if (isFinishing) return
@@ -373,18 +389,25 @@ class AssistantActivity : FragmentActivity() {
                     .appendQueryParameter("profile", profile).build().toString()
             else -> "conduit://new"
         }
+        // With new words on their way the old reply is over, so it ends here instead.
+        if (!startVoiceCall && !sendingPrompt) handoffSpeakingToReadAloud(chat)
         stopVoiceForDismiss()
         if (startVoiceCall) VoiceLaunch.request(profile = profile, dashboardId = app?.dashboardRegistry?.activeId(), sessionId = targetSessionId)
         runCatching {
-            startActivity(Intent(this, MainActivity::class.java).apply {
-                action = Intent.ACTION_VIEW; data = Uri.parse(uri)
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            })
+            startActivity(mainActivityIntent().setAction(Intent.ACTION_VIEW).setData(Uri.parse(uri)))
         }.onFailure { if (startVoiceCall) VoiceLaunch.clear() }
         closeOverlay()
     }
 
-    internal fun stopVoiceForDismiss() { activeDictation?.close(); setVoiceActive(false) }
+    private fun handoffSpeakingToReadAloud(chat: ChatViewModel?) {
+        val adopt = AssistantActivityTestHooks.onAdoptSpeech ?: app?.readAloud?.let { it::adopt } ?: return
+        val id = chat?.state?.value?.messages
+            ?.lastOrNull { it.role == Role.Assistant && it.clarify == null && it.text.isNotBlank() }
+            ?.id?.ifBlank { null } ?: "assistant-reply"
+        activeSpeech?.handoff { messageId, text, speaker -> adopt(messageId ?: id, text, speaker) }
+    }
+
+    internal fun stopVoiceForDismiss() { activeDictation?.close(); activeSpeech?.stop(); setVoiceActive(false) }
     internal fun closeOverlay() { if (!isFinishing) { clearVisibleChat(); stopVoiceForDismiss(); contextStore?.clear(); finish(); syncKeepScreenOn() } }
 
     private fun syncKeepScreenOn() =

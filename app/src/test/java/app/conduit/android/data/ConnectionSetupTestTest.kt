@@ -192,6 +192,17 @@ class ConnectionSetupTestTest {
     }
 
     @Test
+    fun `a proxy that refuses the lookup is not a wrong password`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(403))
+
+        val state = fold(runProbe(ConnectionSetupResult(baseUrl(), "ana", "s3cret")))
+        assertEquals(ConnectionSetupTestStage.DASHBOARD, state.failedStage)
+        assertEquals(ConnectionSetupTestFailure.ACCESS_DENIED, state.failedFailure)
+        assertTrue(state.terminalMessage!!.startsWith("Conduit reached the server, but it refused this device."))
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
     fun `login posts the discovered password provider, not an assumed basic`() = runTest {
         server.enqueue(
             MockResponse().setBody(

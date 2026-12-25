@@ -14,6 +14,8 @@ import app.conduit.android.data.BusyInputMode
 import app.conduit.android.data.BotMentions
 import app.conduit.android.data.MiniAppGuidance
 import app.conduit.android.data.ChatCache
+import app.conduit.android.data.ChatCategories
+import app.conduit.android.data.ChatCategoriesStore
 import app.conduit.android.data.ComposerSendChoice
 import app.conduit.android.data.ChatIds
 import app.conduit.android.data.ChatReducer
@@ -40,6 +42,7 @@ import app.conduit.android.data.normalizeProfileScope
 import app.conduit.android.launch.PendingScreenshot
 import app.conduit.android.launch.ScreenQuestionChatHandoff
 import app.conduit.android.launch.ScreenQuestionStore
+import app.conduit.android.launch.SharedPictureKind
 import app.conduit.android.net.DashboardHttpException
 import app.conduit.android.net.dashboardErrorMessage
 import app.conduit.android.net.RpcError
@@ -70,6 +73,7 @@ import app.conduit.android.proto.SlashCommand
 import app.conduit.android.proto.SlashExecResult
 import app.conduit.android.proto.SlashInvocation
 import app.conduit.android.proto.StreamEvent
+import app.conduit.android.proto.SessionSummary
 import app.conduit.android.push.ApprovalAnswerOutcome
 import app.conduit.android.push.NotificationActions
 import app.conduit.android.push.TapChat
@@ -209,6 +213,8 @@ class ChatViewModel(
     private val screenQuestions: ScreenQuestionStore? = null,
     private val dashboardIdProvider: () -> String? = { null },
     private val hermesInboxStore: HermesInboxStore? = null,
+    /** App-scoped chat categories; null = feature off, as tests keep it. */
+    private val categoryStore: ChatCategoriesStore? = null,
 ) : ViewModel() {
 
     private val _resolvedIds = MutableStateFlow(ids)
@@ -253,6 +259,11 @@ class ChatViewModel(
 
     /** How full the chat's window is, and when its prompt cache goes cold. */
     val contextMeter: StateFlow<ContextMeter> = _contextMeter.asStateFlow()
+
+    /** The chat's goal, loop and heartbeat, for the dock above the composer. */
+    val sessionControls = SessionControls(connection, viewModelScope, ::currentSessionTarget) { prompt ->
+        sendSlashPrompt(prompt, if (_source.value.busy) HeldSendMode.Queue else HeldSendMode.Send)
+    }
 
     // Show reply speed (iOS `ReplySpeeds`): declared before `init`, which starts its reader.
     private val _replySpeeds = MutableStateFlow<ReplySpeeds?>(null)
@@ -399,6 +410,14 @@ class ChatViewModel(
 
     /** Whether the chat is pinned (its `session.list` row, then this phone's writes). */
     val pinned: StateFlow<Boolean> = _pinned.asStateFlow()
+
+    private val _listRow = MutableStateFlow<SessionSummary?>(null)
+
+    /** The chat's row in the Chats list, once read: what a category files. */
+    val listRow: StateFlow<SessionSummary?> = _listRow.asStateFlow()
+
+    /** The dashboard's chat categories, for the ⋯ menu's Category. */
+    val categories: StateFlow<ChatCategories> = categoryStore?.categories ?: MutableStateFlow(ChatCategories())
 
     private val _done = MutableStateFlow(false)
 
@@ -910,6 +929,15 @@ class ChatViewModel(
     /** A file that couldn't be staged says why in the composer's error line. */
     fun attachmentFailed(message: String) {
         applyImmediate { it.copy(error = message) }
+    }
+
+    /** A photo from a call's Camera waits on this chat for its next turn; false when the chat has no session yet. */
+    fun addVoicePhoto(photo: Attachment): Boolean {
+        val store = screenQuestions ?: return false
+        val sessions = trackedSessionIds()
+        val sessionId = ids.stored.ifBlank { sessions.firstOrNull() } ?: return false
+        store.setPending(photo, sessionId, dashboardIdProvider(), SharedPictureKind.PHOTO, sessions)
+        return true
     }
 
     /** Discards this chat's pending screenshot and deletes its staged file. */
@@ -2351,6 +2379,7 @@ class ChatViewModel(
                         is SlashExecResult.Prefill -> if (!result.message.isNullOrBlank()) setComposer(result.message)
                         else -> Unit
                     }
+                    if (slash.name in Parse.sessionControlCommands) sessionControls.refresh()
                     return@launch
                 }
                 val clean = result.target.trim().trimStart('/').trim().ifEmpty { return@launch }
@@ -2366,10 +2395,10 @@ class ChatViewModel(
         applyImmediate { ChatReducer.systemNote(it, text, "slash-" + UUID.randomUUID()).copy(error = null) }
 
     /** Submits a `slash.exec` prompt directly without re-parsing as slash or touching the composer. */
-    private suspend fun sendSlashPrompt(message: String) {
+    private suspend fun sendSlashPrompt(message: String, mode: HeldSendMode = HeldSendMode.Send) {
         val outbound = BotMentions.middlewareAnnotation(message, mentionRoster, cacheProfile) ?: message
         if (mustHold) {
-            hold(outbound, HeldSendMode.Send, clearComposer = false)
+            hold(outbound, mode, clearComposer = false)
             return
         }
         val target = currentSessionTarget() ?: return
@@ -2378,21 +2407,20 @@ class ChatViewModel(
         val localId = _source.value.messages.last().id
         val submissionId = UUID.randomUUID().toString()
         try {
-            deliver(target, HeldSendMode.Send, outbound, submissionId = submissionId)
-        } catch (t: CancellationException) {
-            throw t
+            deliver(target, mode, outbound, submissionId = submissionId)
         } catch (t: RpcSocketClosedException) {
             hold(
                 outbound,
-                HeldSendMode.Send,
+                mode,
                 possiblySent = !certainlyNotSent(t),
                 existingId = localId,
                 clearComposer = false,
                 submissionId = submissionId,
             )
         } catch (t: Throwable) {
+            if (t is CancellationException && t !is TimeoutCancellationException) throw t
             applyImmediate { s ->
-                s.copy(messages = s.messages.filterNot { it.id == localId }, error = failureMessage(HeldSendMode.Send, t), busy = wasBusy)
+                s.copy(messages = s.messages.filterNot { it.id == localId }, error = failureMessage(mode, t), busy = wasBusy)
             }
         }
     }
@@ -2865,8 +2893,9 @@ class ChatViewModel(
         loadContextBreakdown()
     }
 
-    /** A resume or `session.info` snapshot seeds the ring, cache pill, and session model. */
+    /** A resume or `session.info` snapshot seeds the ring, cache pill, and session model, and has the dock read again. */
     private fun seedContext(resumed: Resumed) {
+        viewModelScope.launch { sessionControls.refresh() }
         val context = resumed.context
         _contextMeter.update {
             it.copy(
@@ -3130,8 +3159,11 @@ class ChatViewModel(
     private suspend fun loadSessionRow() {
         val stored = ids.stored.takeIf { it.isNotBlank() } ?: return
         try {
-            val row = connection.sessions().firstOrNull { it.id == stored || it.id == ids.live }
+            val rows = connection.sessions()
+            // A chat compacted since it was opened is listed under a newer id.
+            val row = rows.firstOrNull { it.id == stored || it.id == ids.live } ?: rows.firstOrNull { stored in it.pinIds }
             if (row != null) {
+                _listRow.value = row
                 _title.value = row.title
                 _pinned.value = row.pinned
             }
@@ -3188,6 +3220,28 @@ class ChatViewModel(
         }
     }
 
+    /** Whether the ⋯ menu offers Category: the chat is in the list, and isn't a scheduled run. */
+    fun canFile(row: SessionSummary?): Boolean = categoryStore != null && row != null && SessionManagement.canFile(row)
+
+    /** The category the chat is filed under. */
+    fun categoryOf(row: SessionSummary): String? = categories.value.name(row.pinIds, row.profile ?: activeProfile)
+
+    /**
+     * Files the chat under [name] (null: takes it out). A pinned chat leaves
+     * Pinned for its category; returns whether it did, for the notice.
+     */
+    fun fileChat(row: SessionSummary, name: String?): Boolean {
+        val store = categoryStore ?: return false
+        store.file(row.pinIds, row.pinId, row.profile ?: activeProfile, name)
+        if (name == null || !_pinned.value) return false
+        togglePin()
+        return true
+    }
+
+    fun renameCategory(old: String, new: String) { categoryStore?.rename(old, new) }
+
+    fun deleteCategory(name: String) { categoryStore?.delete(name) }
+
     /** Mark the chat Done, or open again, through the plugin (`/chats/done`). */
     fun toggleDone() {
         val target = ids.stored.takeIf { it.isNotBlank() } ?: ids.live ?: return
@@ -3225,9 +3279,16 @@ class ChatViewModel(
     /** Delete the chat for good (`DELETE /api/sessions/{id}`); the caller asks first. */
     fun delete() {
         val target = ids.stored.takeIf { it.isNotBlank() } ?: ids.live ?: return
+        val dashboard = categoryStore?.dashboardId
+        val row = _listRow.value
         viewModelScope.launch {
             try {
                 connection.deleteSession(target, activeProfile)
+                categoryStore?.forgetChat(
+                    row?.pinIds.orEmpty() + trackedSessionIds(),
+                    row?.profile ?: activeProfile,
+                    dashboard,
+                )
                 onNotificationEvent(ChatNotificationEvent.ChatRemoved(activeProfile, trackedSessionIds()))
                 _closed.value = true
             } catch (t: Throwable) {
@@ -3378,6 +3439,7 @@ class ChatViewModel(
         if (event is StreamEvent.Notice) return applyNotice(event)
         if (event is StreamEvent.NoticeClear) return applyNoticeClear(event)
         if (!forThisChat) return
+        if (event is StreamEvent.SessionControl) return sessionControls.apply(event.snapshot)
         if (event is StreamEvent.TitleChanged) {
             event.title.trim().takeIf { it.isNotEmpty() }?.let { _title.value = it }
         }
@@ -3971,6 +4033,7 @@ class ChatViewModel(
             screenQuestions: ScreenQuestionStore? = null,
             dashboardIdProvider: () -> String? = { null },
             hermesInboxStore: HermesInboxStore? = null,
+            categoryStore: ChatCategoriesStore? = null,
         ): ChatViewModel {
             val credentials = connection.savedCredentials()
             val dashboard = credentials?.baseUrl
@@ -4001,6 +4064,7 @@ class ChatViewModel(
                 screenQuestions = screenQuestions,
                 dashboardIdProvider = dashboardIdProvider,
                 hermesInboxStore = hermesInboxStore,
+                categoryStore = categoryStore,
             )
         }
 
@@ -4014,6 +4078,7 @@ class ChatViewModel(
             screenQuestions: ScreenQuestionStore? = null,
             dashboardIdProvider: () -> String? = { null },
             hermesInboxStore: HermesInboxStore? = null,
+            categoryStore: ChatCategoriesStore? = null,
         ): ChatViewModel {
             val credentials = connection.savedCredentials()
             return ChatViewModel(
@@ -4029,6 +4094,7 @@ class ChatViewModel(
                 screenQuestions = screenQuestions,
                 dashboardIdProvider = dashboardIdProvider,
                 hermesInboxStore = hermesInboxStore,
+                categoryStore = categoryStore,
             )
         }
     }
