@@ -2,9 +2,11 @@ package app.conduit.android.ui
 
 import android.content.Context
 import android.text.format.Formatter
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.CollectionsBookmark
@@ -35,15 +38,18 @@ import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Web
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -55,16 +61,24 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import app.conduit.android.data.WorkspaceApi
 import app.conduit.android.data.WorkspaceFileKind
 import app.conduit.android.data.WorkspacePaths
+import app.conduit.android.data.WorkspaceTextCache
 import app.conduit.android.data.WorkspaceRootOption
 import app.conduit.android.data.tr
 import app.conduit.android.net.dashboardErrorMessage
@@ -74,6 +88,7 @@ import app.conduit.android.ui.theme.ConduitBackdrop
 import app.conduit.android.ui.theme.ConduitCapsuleIconButton
 import app.conduit.android.ui.theme.ConduitColors
 import app.conduit.android.ui.theme.ConduitControlCapsule
+import app.conduit.android.ui.theme.ConduitDropdownMenu
 import app.conduit.android.ui.theme.ConduitEmptyState
 import app.conduit.android.ui.theme.ConduitGlassControl
 import app.conduit.android.ui.theme.ConduitHairlineDivider
@@ -100,19 +115,38 @@ fun WorkspaceScreen(
     initialPath: String?,
     onBack: () -> Unit,
     onOpenArtifacts: (() -> Unit)? = null,
+    cache: WorkspaceTextCache? = (LocalContext.current.applicationContext as? app.conduit.android.ConduitApp)?.workspaceTextCache,
 ) {
-    val api = remember(connection) { connection.workspaceApi() }
-    val controller = remember(connection, profile) { WorkspaceController(connection, api, profile) }
+    // The connection object outlives a dashboard switch, so the dashboard is a key of its own.
+    // Reading it decrypts the sign-in, so only a socket change, which every switch brings, reads it again.
+    val socketState by connection.state.collectAsStateWithLifecycle()
+    val dashboard = remember(connection, socketState) { connection.savedCredentials()?.baseUrl }
+    val api = remember(connection, dashboard) { connection.workspaceApi() }
+    val controller = remember(api, profile) { WorkspaceController(connection, api, profile) }
+    val edits: WorkspaceEditsViewModel = viewModel(
+        key = "workspace-edits|$dashboard|$profile",
+        factory = viewModelFactory {
+            initializer { WorkspaceEditsViewModel(cache) { connection.savedCredentials()?.baseUrl } }
+        },
+    )
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val view = LocalView.current
 
-    LaunchedEffect(initialPath) { controller.start(initialPath) }
+    LaunchedEffect(controller, initialPath) { controller.start(initialPath) }
+    LaunchedEffect(controller, edits.change) {
+        val change = edits.change ?: return@LaunchedEffect
+        edits.changeSeen()
+        if (!change.found) if (change.succeeded) Haptics.success(view) else Haptics.error(view)
+        if (change.root == controller.root) scope.launch { controller.refresh() }
+    }
 
-    var viewing by remember { mutableStateOf<WorkspaceEntry?>(null) }
     var gallery by remember { mutableStateOf<GalleryRequest?>(null) }
     var showsRecent by remember { mutableStateOf(false) }
     var focusedFolder by remember { mutableStateOf<String?>(null) }
+    val target = remember(controller, controller.root, controller.canChange) {
+        controller.root?.takeIf { controller.canChange }?.let { root -> api?.let { WorkspaceTarget(it, dashboard, profile, root) } }
+    }
 
     val images = remember(controller.entries) {
         controller.entries.values.flatten()
@@ -140,16 +174,13 @@ fun WorkspaceScreen(
                 index = listed.indexOfFirst { it.path == entry.path }.coerceAtLeast(0),
             )
         } else {
-            viewing = entry
+            edits.view(entry, target?.takeIf { it.canChange(entry) })
         }
     }
 
     val root = controller.roots.firstOrNull { it.path == controller.root }
     val rows = controller.rows()
-    val breadcrumbPath = focusedFolder?.takeIf { path ->
-        val rootPath = controller.root
-        rootPath != null && path.startsWith(rootPath) && (path == rootPath || controller.expanded.contains(path))
-    } ?: controller.root
+    val breadcrumbPath = focusedFolder?.takeIf { it in controller.expanded } ?: controller.realRoot
 
     ConduitBackdrop {
         Column(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
@@ -159,6 +190,13 @@ fun WorkspaceScreen(
                 onBack = onBack,
                 actions = {
                     ConduitControlCapsule {
+                        if (target != null && breadcrumbPath != null &&
+                            WorkspacePaths.isExact(target.root) && WorkspacePaths.isExact(breadcrumbPath)
+                        ) {
+                            WorkspaceAddButton { isDirectory ->
+                                edits.ask(WorkspaceDialog.Create(target, breadcrumbPath, isDirectory))
+                            }
+                        }
                         ConduitCapsuleIconButton(
                             icon = Icons.Rounded.Refresh,
                             contentDescription = tr("Refresh"),
@@ -236,7 +274,7 @@ fun WorkspaceScreen(
             }
 
             // Monospace interactive breadcrumb bar
-            val activeRootPath = controller.root
+            val activeRootPath = controller.realRoot
             if (!activeRootPath.isNullOrBlank() && !breadcrumbPath.isNullOrBlank()) {
                 WorkspaceBreadcrumbBar(
                     rootPath = activeRootPath,
@@ -301,14 +339,18 @@ fun WorkspaceScreen(
                                     Column(modifier = Modifier.fillMaxWidth()) {
                                         recentItems.forEachIndexed { idx, entry ->
                                             if (idx > 0) ConduitHairlineDivider(insetStart = 48.dp, insetEnd = 14.dp)
-                                            WorkspaceTreeRow(
-                                                entry = entry,
-                                                depth = 0,
-                                                expanded = false,
-                                                loading = false,
-                                                detail = controller.relativeLocation(entry),
-                                                onClick = { open(entry) },
-                                            )
+                                            key(entry.path) {
+                                                WorkspaceTreeRow(
+                                                    entry = entry,
+                                                    depth = 0,
+                                                    expanded = false,
+                                                    loading = false,
+                                                    detail = controller.relativeLocation(entry),
+                                                    target = target,
+                                                    onAsk = edits::ask,
+                                                    onClick = { open(entry) },
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -354,14 +396,18 @@ fun WorkspaceScreen(
                                 Column(modifier = Modifier.fillMaxWidth()) {
                                     rows.forEachIndexed { idx, (entry, depth) ->
                                         if (idx > 0) ConduitHairlineDivider(insetStart = 44.dp, insetEnd = 14.dp)
-                                        WorkspaceTreeRow(
-                                            entry = entry,
-                                            depth = depth,
-                                            expanded = controller.expanded.contains(entry.path),
-                                            loading = controller.loading.contains(entry.path),
-                                            detail = controller.detail(entry, context),
-                                            onClick = { open(entry) },
-                                        )
+                                        key(entry.path) {
+                                            WorkspaceTreeRow(
+                                                entry = entry,
+                                                depth = depth,
+                                                expanded = controller.expanded.contains(entry.path),
+                                                loading = controller.loading.contains(entry.path),
+                                                detail = controller.detail(entry, context),
+                                                target = target,
+                                                onAsk = edits::ask,
+                                                onClick = { open(entry) },
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -372,15 +418,23 @@ fun WorkspaceScreen(
         }
     }
 
-    viewing?.let { entry ->
+    val editor = edits.editor
+    val viewing = edits.viewing
+    if (editor != null) {
+        WorkspaceEditorScreen(editor, edits)
+    } else if (viewing != null) {
+        // Drawn anew after the editor, so it reads what the host has now.
         WorkspaceFileViewer(
             api = api,
             profile = profile,
-            entry = entry,
-            onClose = { viewing = null },
-            cache = (context.applicationContext as? app.conduit.android.ConduitApp)?.workspaceTextCache,
+            entry = viewing.entry,
+            onClose = edits::closeViewer,
+            cache = cache,
+            onEdit = if (viewing.target != null) edits::edit else null,
+            preparingEdit = edits.preparing,
         )
     }
+    WorkspaceEditDialogs(edits)
 
     gallery?.let { request ->
         PictureViewer(
@@ -404,6 +458,12 @@ private class WorkspaceController(
         private set
     var root by mutableStateOf<String?>(null)
         private set
+    /** [root] as the host names it, which its rows' paths start with: the root may be a link or `~`. */
+    var realRoot by mutableStateOf<String?>(null)
+        private set
+    /** The last request of each folder; an earlier one's late answer is dropped. */
+    private val requests = HashMap<String, Int>()
+    private var recentRequest = 0
     var entries by mutableStateOf<Map<String, List<WorkspaceEntry>>>(emptyMap())
     var expanded by mutableStateOf<Set<String>>(emptySet())
         private set
@@ -412,6 +472,9 @@ private class WorkspaceController(
     var error by mutableStateOf<String?>(null)
         private set
     var recent by mutableStateOf<List<WorkspaceEntry>>(emptyList())
+        private set
+    /** The host's plugin listed this root, so it can change it too. */
+    var canChange by mutableStateOf(false)
         private set
 
     suspend fun start(initialPath: String?) {
@@ -443,19 +506,40 @@ private class WorkspaceController(
     suspend fun open(path: String) {
         if (root == path && entries[path] != null) return
         root = path
+        realRoot = path
         entries = emptyMap()
         expanded = emptySet()
         error = null
         recent = emptyList()
+        canChange = false
         load(path)
         loadRecent()
     }
 
     suspend fun refresh() {
         val scope = root ?: return
-        val folders = listOf(scope) + expanded.toList()
-        folders.forEach { load(it) }
-        loadRecent()
+        load(scope)
+        dropGone()
+        // Parents first: a folder that went takes the ones inside it along.
+        expanded.sortedBy { it.length }.forEach { folder ->
+            if (root == scope && folder in expanded) {
+                load(folder)
+                dropGone()
+            }
+        }
+        if (root == scope) loadRecent()
+    }
+
+    /** Forgets the folders no listing leads to any more, and the rows of closed ones, which are read again on opening. */
+    private fun dropGone() {
+        val reached = LinkedHashSet<String>()
+        val waiting = ArrayDeque(listOfNotNull(root))
+        while (waiting.isNotEmpty()) {
+            val folder = waiting.removeFirst()
+            if (reached.add(folder)) entries[folder]?.filter { it.isDirectory }?.mapTo(waiting) { it.path }
+        }
+        expanded = expanded.filterTo(LinkedHashSet()) { it in reached }
+        entries = entries.filterKeys { it == root || it in expanded }
     }
 
     suspend fun toggle(entry: WorkspaceEntry) {
@@ -485,10 +569,15 @@ private class WorkspaceController(
         return flatten(scope, 0)
     }
 
-    private fun flatten(folder: String, depth: Int): List<Pair<WorkspaceEntry, Int>> =
+    /** [trail] is the folders above, so a link back to one of them isn't opened inside itself. */
+    private fun flatten(folder: String, depth: Int, trail: Set<String> = emptySet()): List<Pair<WorkspaceEntry, Int>> =
         (entries[folder] ?: emptyList()).flatMap { entry ->
             val row = listOf(entry to depth)
-            if (entry.isDirectory && expanded.contains(entry.path)) row + flatten(entry.path, depth + 1) else row
+            if (entry.isDirectory && entry.path in expanded && entry.path !in trail) {
+                row + flatten(entry.path, depth + 1, trail + entry.path)
+            } else {
+                row
+            }
         }
 
     fun detail(entry: WorkspaceEntry, context: Context): String {
@@ -506,31 +595,42 @@ private class WorkspaceController(
         return parts.joinToString(" · ")
     }
 
+    /** Reads [folder]'s rows; false when that failed. */
     private suspend fun load(folder: String): Boolean {
         val api = api ?: run {
             error = tr("Connect to Hermes to browse its files.")
             return false
         }
         val scope = root ?: return false
+        val request = (requests[folder] ?: 0) + 1
+        requests[folder] = request
         loading = loading + folder
         try {
             val listing = api.list(scope, folder, profile)
+            // Another root was opened, or the folder asked for again, meanwhile.
+            if (root != scope || requests[folder] != request) return true
+            if (folder == scope) {
+                canChange = listing.fromPlugin
+                realRoot = listing.path
+            }
             entries = entries + (folder to listing.entries)
             error = null
             return true
         } catch (t: CancellationException) {
             throw t
         } catch (t: Throwable) {
+            if (root != scope || requests[folder] != request) return true
             if (folder == scope || entries[folder] == null) error = message(t)
             return false
         } finally {
-            loading = loading - folder
+            if (requests[folder] == request) loading = loading - folder
         }
     }
 
     private suspend fun loadRecent() {
         val api = api ?: return
         val scope = root ?: return
+        val request = ++recentRequest
         val found = try {
             api.recent(scope, profile)
         } catch (t: CancellationException) {
@@ -538,7 +638,7 @@ private class WorkspaceController(
         } catch (_: Throwable) {
             return
         }
-        if (root == scope) recent = found
+        if (root == scope && recentRequest == request) recent = found
     }
 
     private fun message(t: Throwable): String = dashboardErrorMessage(t)
@@ -718,6 +818,25 @@ private fun workspaceEntryIcon(entry: WorkspaceEntry, expanded: Boolean): Pair<I
     }
 }
 
+/** The top bar's +, for the folder the breadcrumb ends in (iOS `actions(in:)`). */
+@Composable
+private fun WorkspaceAddButton(onCreate: (isDirectory: Boolean) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        ConduitCapsuleIconButton(
+            icon = Icons.Rounded.Add,
+            contentDescription = tr("Add to Folder"),
+            onClick = { open = true },
+        )
+        ConduitDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(text = { Text(tr("New Folder")) }, onClick = { open = false; onCreate(true) })
+            DropdownMenuItem(text = { Text(tr("New File")) }, onClick = { open = false; onCreate(false) })
+        }
+    }
+}
+
+/** Opens on a tap. With a [target], a long press or the ⋯ button offers Rename and Delete. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun WorkspaceTreeRow(
     entry: WorkspaceEntry,
@@ -725,17 +844,41 @@ private fun WorkspaceTreeRow(
     expanded: Boolean,
     loading: Boolean,
     detail: String,
+    target: WorkspaceTarget?,
+    onAsk: (WorkspaceDialog) -> Unit,
     onClick: () -> Unit,
 ) {
     val (icon, tint) = workspaceEntryIcon(entry, expanded)
+    val view = LocalView.current
+    val changes = target?.takeIf { it.canChange(entry) }
+    // The questions are made when the menu opens, so a refresh under it can't point them at another file.
+    fun questions(): List<Pair<String, WorkspaceDialog>> = changes?.let {
+        listOf(tr("Rename") to WorkspaceDialog.Rename(it, entry), tr("Delete") to WorkspaceDialog.Delete(it, entry))
+    }.orEmpty()
+    var menu by remember { mutableStateOf<List<Pair<String, WorkspaceDialog>>>(emptyList()) }
     val indent = (14 + depth * 18).dp
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(start = indent, end = 12.dp, top = 6.dp, bottom = 6.dp),
+            .combinedClickable(
+                role = Role.Button,
+                onClick = onClick,
+                onLongClickLabel = changes?.let { tr("More") },
+                onLongClick = changes?.let {
+                    {
+                        Haptics.longPress(view)
+                        menu = questions()
+                    }
+                },
+            )
+            .semantics {
+                customActions = questions().map { (label, question) ->
+                    CustomAccessibilityAction(label) { onAsk(question); true }
+                }
+            }
+            .padding(start = indent, end = if (changes == null) 12.dp else 2.dp, top = 2.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -780,6 +923,33 @@ private fun WorkspaceTreeRow(
                 color = ConduitColors.Accent,
                 strokeWidth = 1.5.dp,
             )
+        }
+        if (changes != null) {
+            Box {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button) { menu = questions() }
+                        .semantics { contentDescription = tr("More") + ", " + entry.name },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.MoreHoriz, null, Modifier.size(18.dp), tint = ConduitColors.TextSecondary)
+                }
+                ConduitDropdownMenu(expanded = menu.isNotEmpty(), onDismissRequest = { menu = emptyList() }) {
+                    menu.forEach { (label, question) ->
+                        DropdownMenuItem(
+                            text = {
+                                Text(label, color = if (question is WorkspaceDialog.Delete) ConduitColors.Destructive else Color.Unspecified)
+                            },
+                            onClick = {
+                                menu = emptyList()
+                                onAsk(question)
+                            },
+                        )
+                    }
+                }
+            }
         }
     }
 }

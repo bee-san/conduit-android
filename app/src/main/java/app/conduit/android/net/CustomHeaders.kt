@@ -3,6 +3,9 @@ package app.conduit.android.net
 import app.conduit.android.data.InMemoryRegistryStorage
 import app.conduit.android.data.RegistryStorage
 import app.conduit.android.data.tr
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -86,15 +89,20 @@ object CustomHeaderPolicy {
  * settings and not a sign-in; Remove Dashboard forgets them.
  */
 class CustomHeaderStore(openStorage: () -> RegistryStorage) {
-    /** Opened on first use, which is off the main thread for a request: decrypting takes a moment. */
     private val storage by lazy(openStorage)
-    private var cache: Map<String, List<CustomHeader>>? = null
+    private val _saved = MutableStateFlow<Map<String, List<CustomHeader>>?>(null)
 
-    private fun all(): Map<String, List<CustomHeader>> = cache ?: runCatching {
-        storage.read()?.let { Json.decodeFromString<Map<String, List<CustomHeader>>>(it) }
-    }.getOrNull().orEmpty().also { cache = it }
+    /** Every server's headers, or null until [load] has opened the file. For the UI, which must not wait for it. */
+    val saved: StateFlow<Map<String, List<CustomHeader>>?> = _saved.asStateFlow()
 
-    @Synchronized private fun saved(origin: String?): List<CustomHeader> = origin?.let { all()[it] }.orEmpty()
+    /** Opens the file on first use. Decrypting takes a moment, so not on the main thread; a request waits for it here. */
+    fun load(): Map<String, List<CustomHeader>> = _saved.value ?: synchronized(this) {
+        _saved.value ?: runCatching {
+            storage.read()?.let { Json.decodeFromString<Map<String, List<CustomHeader>>>(it) }
+        }.getOrNull().orEmpty().also { _saved.value = it }
+    }
+
+    private fun saved(origin: String?): List<CustomHeader> = origin?.let { load()[it] }.orEmpty()
 
     /** Everything saved for this server, so the editor also shows what can't be sent. */
     fun headers(serverUrl: String): List<CustomHeader> = saved(CustomHeaderPolicy.origin(serverUrl))
@@ -105,12 +113,13 @@ class CustomHeaderStore(openStorage: () -> RegistryStorage) {
     /** The headers for a sign-in page in a WebView. */
     fun pageHeaders(serverUrl: String): Map<String, String> = sendable(serverUrl).associate { it.name to it.value }
 
-    /** Replaces this server's headers; blank rows are dropped. Does nothing without an HTTPS address. */
+    /** Replaces this server's headers; blank rows are dropped and names trimmed. Does nothing without an HTTPS address. */
     @Synchronized fun setHeaders(serverUrl: String, headers: List<CustomHeader>) {
         val origin = CustomHeaderPolicy.origin(serverUrl) ?: return
         val kept = headers.filter { it.name.isNotBlank() || it.value.isNotEmpty() }
-        val next = if (kept.isEmpty()) all() - origin else all() + (origin to kept)
-        cache = next
+            .map { it.copy(name = it.name.trim()) }
+        val next = if (kept.isEmpty()) load() - origin else load() + (origin to kept)
+        _saved.value = next
         storage.write(Json.encodeToString(next))
     }
 

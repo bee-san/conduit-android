@@ -14,36 +14,23 @@ class AssistantDictationControllerTest {
         override var onPartial: ((String) -> Unit)? = null
         override var onTranscribing: (() -> Unit)? = null
         override var onReady: (() -> Unit)? = null
-        var listenCount = 0; var cancelCount = 0; var restoreCount = 0; var destroyCount = 0
+        var mediaMuted = false; var listenCount = 0; var cancelCount = 0; var restoreCount = 0; var destroyCount = 0
         var callback: ((VoiceListener.Result) -> Unit)? = null
 
         override fun listen(engine: DictationEngine, words: List<String>, onResult: (VoiceListener.Result) -> Unit) {
-            listenCount++; callback = onResult
+            listenCount++; mediaMuted = true; callback = onResult
         }
-        override fun restoreAudioNow() { restoreCount++ }
+        override fun restoreAudioNow() { restoreCount++; mediaMuted = false }
         override fun cancel() { cancelCount++; callback = null }
         override fun destroy() { destroyCount++; callback = null }
         fun emit(result: VoiceListener.Result) { val cb = callback; callback = null; cb?.invoke(result) }
     }
 
-    private class FakeSpeaker : AssistantReplySpeaker {
-        data class Call(val text: String, val useHermes: Boolean, val rate: Float)
-        val calls = mutableListOf<Call>(); var stopCount = 0; var shutdownCount = 0
-        var onEnd: ((ReplySpeaker.Outcome) -> Unit)? = null
-
-        override fun speak(text: String, useHermes: Boolean, rate: Float, onEnd: (ReplySpeaker.Outcome) -> Unit) {
-            calls += Call(text, useHermes, rate); this.onEnd = onEnd
-        }
-        override fun stop() { stopCount++; val cb = onEnd; onEnd = null; cb?.invoke(ReplySpeaker.Outcome.Stopped) }
-        override fun shutdown() { shutdownCount++; stop() }
-        fun finish(outcome: ReplySpeaker.Outcome = ReplySpeaker.Outcome.Finished) { val cb = onEnd; onEnd = null; cb?.invoke(outcome) }
-    }
-
     private class FakeChatPort : VoiceChatPort {
         val state = MutableStateFlow(emptyList<ChatMessage>() to false)
         override val updates = state
-        val sent = mutableListOf<String>()
-        override fun send(text: String) { sent += text }
+        val sent = mutableListOf<String>(); var onSend: () -> Unit = {}
+        override fun send(text: String) { sent += text; onSend() }
         override fun stop() = Unit
     }
 
@@ -55,9 +42,10 @@ class AssistantDictationControllerTest {
         speechRate: Float = 1.25f,
         onConfirmationWords: (Any?, String) -> AssistantConfirmationOutcome = { _, _ -> AssistantConfirmationOutcome.NotMatched },
         onBusyChatWords: (String) -> Unit = {},
+        speech: AssistantSpeech = AssistantSpeech(speaker),
         onBeforeSpeak: () -> Unit = {},
     ) = AssistantDictationController(
-        chat, listener, speaker, { DictationEngine.Android }, { speaksWithHermes }, { speechRate },
+        chat, listener, speech, { DictationEngine.Android }, { speaksWithHermes }, { speechRate },
         onBeforeSpeak = onBeforeSpeak,
         onConfirmationWords = onConfirmationWords,
         onBusyChatWords = onBusyChatWords,
@@ -119,19 +107,116 @@ class AssistantDictationControllerTest {
         controller.release()
     }
 
-    private fun verifyInterrupt(action: (AssistantDictationController) -> Unit) {
-        val chat = FakeChatPort(); val listener = FakeListener(); val speaker = FakeSpeaker()
-        val controller = buildController(chat, listener, speaker)
-        driveToSpeaking(chat, listener, controller)
-        action(controller)
-        assertEquals(AssistantDictationPhase.Listening, controller.phase)
-        assertFalse(controller.isAutoMuted); assertFalse(controller.isManuallyMuted); assertFalse(controller.isMicMuted)
-        assertEquals(2, listener.listenCount); assertTrue(speaker.stopCount >= 1)
+    /** A voice loop that has just started reading its first reply aloud. */
+    private inner class Speaking(
+        onConfirmationWords: (Any?, String) -> AssistantConfirmationOutcome = { _, _ -> AssistantConfirmationOutcome.NotMatched },
+    ) {
+        val chat = FakeChatPort(); val listener = FakeListener(); val speaker = FakeSpeaker(); val speech = AssistantSpeech(speaker)
+        val controller = buildController(chat, listener, speaker, onConfirmationWords = onConfirmationWords, speech = speech)
+        init { driveToSpeaking(chat, listener, controller) }
+
+        fun assertPaused() {
+            assertEquals(AssistantDictationPhase.Speaking, controller.phase); assertEquals(AssistantSpeech.State.Paused, speech.state)
+            assertEquals(0, speaker.stopCount)
+        }
+        fun assertListeningWithReplyHeld() {
+            assertEquals(AssistantDictationPhase.Listening, controller.phase); assertEquals(AssistantSpeech.State.Paused, speech.state)
+        }
+    }
+
+    @Test fun `orb pauses and resumes without opening the mic then listens once the reply finishes`() = with(Speaking()) {
+        controller.toggleSpeech(); assertPaused(); assertEquals(1, speaker.pauseCount)
+        controller.toggleSpeech(); assertEquals(AssistantSpeech.State.Playing, speech.state); assertEquals(1, speaker.resumeCount)
+        assertEquals(1, listener.listenCount)
+        speaker.finish()
+        assertEquals(AssistantDictationPhase.Listening, controller.phase); assertEquals(2, listener.listenCount)
         controller.release()
     }
 
-    @Test fun `tapping mic while Hermes is speaking interrupts playback and listens immediately`() = verifyInterrupt { it.toggleMic() }
-    @Test fun `tapping the orb while Hermes is speaking interrupts playback and listens immediately`() = verifyInterrupt { it.interruptSpeech() }
+    @Test fun `Talk pauses the reply to listen and a second tap goes back to paused`() = with(Speaking()) {
+        controller.toggleMic(); assertListeningWithReplyHeld(); assertEquals(2, listener.listenCount)
+        controller.toggleMic(); assertPaused(); assertFalse(controller.isManuallyMuted)
+        controller.toggleMic(); assertListeningWithReplyHeld()
+        controller.release()
+    }
+
+    @Test fun `silence noise and mic errors go back to paused`() = with(Speaking()) {
+        listOf(VoiceListener.Result.Silence, VoiceListener.Result.Words("  "), VoiceListener.Result.Failed("Microphone busy")).forEach {
+            controller.toggleMic(); val listens = listener.listenCount
+            listener.emit(it)
+            assertPaused(); assertEquals(listens, listener.listenCount)
+        }
+        controller.release()
+    }
+
+    @Test fun `orb resumes while listening after unmuting media`() = with(Speaking()) {
+        controller.toggleMic(); listener.onPartial?.invoke("And what"); val late = listener.callback
+        speaker.onResume = { assertTrue(listener.cancelCount > 0); assertFalse(listener.mediaMuted) }
+        controller.toggleSpeech()
+        assertEquals(AssistantDictationPhase.Speaking, controller.phase); assertEquals(AssistantSpeech.State.Playing, speech.state)
+        assertEquals("", controller.liveTranscript)
+        late?.invoke(VoiceListener.Result.Words("And what about shoes?")); assertEquals(1, chat.sent.size)
+        controller.release()
+    }
+
+    @Test fun `new words end the reply only once they are sent`() = with(Speaking()) {
+        chat.onSend = { assertTrue(speech.isHeld); speech.stop() }
+        controller.toggleMic(); listener.emit(VoiceListener.Result.Words("And what about shoes?"))
+        assertEquals(AssistantDictationPhase.Thinking, controller.phase); assertFalse(speech.isHeld); assertEquals(1, speaker.stopCount)
+        controller.release()
+    }
+
+    @Test fun `a send that fails at once keeps the reply paused and the next words still go`() = with(Speaking()) {
+        chat.onSend = { controller.onSendFailed() }
+        controller.toggleMic(); listener.emit(VoiceListener.Result.Words("With a screenshot")); assertPaused()
+        controller.toggleMic(); listener.emit(VoiceListener.Result.Words("Again"))
+        assertEquals(listOf("Tell me a story", "With a screenshot", "Again"), chat.sent)
+        controller.release()
+    }
+
+    @Test fun `a late send failure leaves a newer capture alone and a late send success returns to Thinking`() {
+        with(Speaking { _, _ -> AssistantConfirmationOutcome.Handled }) {
+            controller.toggleMic(); listener.emit(VoiceListener.Result.Words("With a screenshot"))
+            controller.setConfirmationKey("a:req-1"); assertListeningWithReplyHeld()
+            controller.onSendFailed(); listener.emit(VoiceListener.Result.Words("Yes")); assertPaused()
+            controller.release()
+        }
+        with(Speaking { _, _ -> AssistantConfirmationOutcome.Handled }) {
+            controller.toggleMic(); listener.emit(VoiceListener.Result.Words("With a screenshot"))
+            controller.setConfirmationKey("a:req-1"); listener.emit(VoiceListener.Result.Words("Yes")); assertPaused()
+            speech.stop(); assertEquals(AssistantDictationPhase.Thinking, controller.phase)
+            controller.release()
+        }
+    }
+
+    @Test fun `answering a card keeps the reply paused`() = with(Speaking { _, _ -> AssistantConfirmationOutcome.Handled }) {
+        controller.setConfirmationKey("a:req-1"); assertEquals(1, listener.listenCount)
+        controller.toggleMic(); listener.emit(VoiceListener.Result.Words("Yes"))
+        assertPaused(); assertEquals(1, chat.sent.size)
+        controller.release()
+    }
+
+    @Test fun `a reply that fails while the mic is on leaves it listening`() = with(Speaking()) {
+        controller.toggleMic(); speaker.finish(ReplySpeaker.Outcome.Failed("Connection lost"))
+        assertEquals(AssistantDictationPhase.Listening, controller.phase); assertFalse(speech.isHeld)
+        controller.release()
+    }
+
+    @Test fun `opening the keyboard keeps the reply and coming back to voice keeps the mic off`() = with(Speaking()) {
+        controller.release()
+        assertEquals(AssistantSpeech.State.Playing, speech.state); assertEquals(0, speaker.stopCount); assertFalse(listener.mediaMuted)
+
+        val voice = FakeListener(); val back = buildController(listener = voice, speech = speech)
+        back.start(); assertEquals(AssistantDictationPhase.Speaking, back.phase); assertEquals(0, voice.listenCount)
+        back.toggleMic(); assertEquals(1, voice.listenCount); back.release()
+        assertEquals(AssistantSpeech.State.Paused, speech.state); assertFalse(voice.mediaMuted)
+
+        val again = buildController(listener = voice, speech = speech)
+        again.start(); assertEquals(AssistantDictationPhase.Speaking, again.phase); assertEquals(1, voice.listenCount)
+        again.toggleSpeech(); speaker.finish()
+        assertEquals(AssistantDictationPhase.Listening, again.phase); assertEquals(2, voice.listenCount)
+        again.release()
+    }
 
     @Test fun `pre-muting while Hermes is thinking prevents auto-unmute after reply finishes`() {
         val chat = FakeChatPort(); val listener = FakeListener(); val speaker = FakeSpeaker()
@@ -177,19 +262,19 @@ class AssistantDictationControllerTest {
         controller.release()
     }
 
-    @Test fun `close stops active speech and listening and ignores late callbacks`() {
-        val chat = FakeChatPort(); val listener = FakeListener(); val speaker = FakeSpeaker()
-        val controller = buildController(chat, listener, speaker)
+    @Test fun `close stops listening and ignores late callbacks`() {
+        val chat = FakeChatPort(); val listener = FakeListener()
+        val controller = buildController(chat, listener)
         controller.start()
         val pendingCallback = listener.callback
         controller.close()
         assertFalse(controller.isActive); assertEquals(AssistantDictationPhase.Idle, controller.phase)
-        assertTrue(listener.cancelCount >= 1); assertTrue(speaker.stopCount >= 1)
+        assertTrue(listener.cancelCount >= 1)
 
         pendingCallback?.invoke(VoiceListener.Result.Words("Late words"))
         assertTrue(chat.sent.isEmpty()); assertEquals(AssistantDictationPhase.Idle, controller.phase)
         controller.release()
-        assertEquals(1, listener.destroyCount); assertEquals(1, speaker.shutdownCount)
+        assertEquals(1, listener.destroyCount)
     }
 
     @Test fun `blocking confirmation during Thinking wakes mic confirms without sending chat and speaks final reply`() {

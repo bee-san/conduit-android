@@ -365,16 +365,31 @@ object FeedLists {
         .thenBy(String.CASE_INSENSITIVE_ORDER) { it.feed.name }
         .thenBy { it.key }
 
-    /** Pinned feeds, each group (any casing, any profile), the ungrouped, then the muted. */
-    fun sections(rows: List<FeedRow>): FeedSections {
+    /**
+     * Pinned feeds, each group (any casing, any profile), the ungrouped, then the muted. A list
+     * the reader arranged in [arranged] keeps their order; muted feeds are never arranged.
+     */
+    fun sections(rows: List<FeedRow>, arranged: FeedOrder = FeedOrder()): FeedSections {
         val (muted, active) = rows.sortedWith(order).partition { it.feed.muted }
         val (pinned, rest) = active.partition { it.feed.pinned }
         val (loose, grouped) = rest.partition { it.feed.group.isEmpty() }
-        val groups = grouped.groupBy { it.feed.group.lowercase() }.values
-            .map { it.first().feed.group to it }
+        val groups = grouped.groupBy { it.feed.group.lowercase() }
+            .map { (folder, inside) -> inside.first().feed.group to arrange(inside, arranged.inside[folder]) }
             .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.first })
-        return FeedSections(pinned, groups, loose, muted)
+        return FeedSections(
+            pinned = arrange(pinned, arranged.pinned),
+            groups = FeedOrder.arrange(groups, arranged.folders) { it.first.lowercase() },
+            loose = arrange(loose, arranged.inside[FeedOrder.LOOSE]),
+            muted = muted,
+        )
     }
+
+    private fun arrange(rows: List<FeedRow>, saved: List<String>?) =
+        FeedOrder.arrange(rows, saved.orEmpty()) { it.key }
+
+    /** Whether any list has two entries to put in order. */
+    fun canReorder(sections: FeedSections): Boolean =
+        sections.pinned.size > 1 || sections.loose.size > 1 || sections.groups.size > 1 || sections.groups.any { it.second.size > 1 }
 
     /** The search over feed names, their groups and their profile's name. */
     fun matching(rows: List<FeedRow>, query: String): List<FeedRow> {

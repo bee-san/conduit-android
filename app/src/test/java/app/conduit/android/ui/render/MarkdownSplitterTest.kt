@@ -96,6 +96,20 @@ class MarkdownSplitterTest {
     }
 
     @Test
+    fun aBarePageLineReadsToo() {
+        assertEquals(listOf(PageSegment("habit-1a2b3c", 2)), splitMarkdown("::page{id=habit-1a2b3c v=2}"))
+        assertEquals(listOf(PageSegment("habit-1a2b3c", 2)), splitMarkdown("::page{id='habit-1a2b3c', v='2'}"))
+        assertEquals(listOf(PageSegment("habit-1a2b3c")), splitMarkdown("::page{data-v=\"x\" id=\"habit-1a2b3c\"}"))
+    }
+
+    @Test
+    fun aPageLineWhoseVersionIsNoWholeNumberStaysText() {
+        for (version in listOf("\"latest\"", "\"1.5\"", "\"0\"", "\"\"", "latest", "1.5")) {
+            assertTrue(version, splitMarkdown("::page{id=\"habit-1a2b3c\" v=$version}").none { it is PageSegment })
+        }
+    }
+
+    @Test
     fun aPageLineWithoutAValidIdStaysText() {
         for (line in listOf("::page{}", "::page{id=\"../x\"}", "::page{id=\"habit", "see ::page{id=\"habit-1a2b3c\"}")) {
             assertTrue(line, splitMarkdown(line).none { it is PageSegment })

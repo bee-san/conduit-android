@@ -1134,7 +1134,7 @@ class SignInViewModel(
             AuthError.BadCredentials -> "Wrong username or password."
             AuthError.RateLimited -> "Too many attempts. Try again shortly."
             AuthError.NotHermes -> "That address isn't a Hermes dashboard."
-            is AuthError.Network -> ConnectionSetupTestFailure.of(e).message
+            AuthError.AccessDenied, is AuthError.Network -> ConnectionSetupTestFailure.of(e).message
             is AuthError.Server -> "The dashboard returned an error (HTTP ${e.status})."
             AuthError.SessionExpired -> tr("Your sign-in expired. Sign in again.")
             AuthError.NoSignInMethod -> tr("This dashboard offers no sign-in Conduit can use.")

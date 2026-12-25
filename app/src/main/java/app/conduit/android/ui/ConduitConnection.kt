@@ -29,6 +29,9 @@ import app.conduit.android.proto.ReactionResult
 import app.conduit.android.proto.ReactionTarget
 import app.conduit.android.proto.RedirectOutcome
 import app.conduit.android.proto.SessionCompress
+import app.conduit.android.proto.SessionControlAction
+import app.conduit.android.proto.SessionControlAnswer
+import app.conduit.android.proto.SessionControlSnapshot
 import app.conduit.android.proto.SessionSummary
 import app.conduit.android.proto.SessionUsageReadout
 import app.conduit.android.proto.SlashCatalog
@@ -181,6 +184,12 @@ interface ConduitConnection {
 
     /** `slash.exec {session_id, command}` (with `command.dispatch` fallback) -> parsed action. */
     suspend fun slashExec(id: String, command: String): SlashExecResult
+
+    /** `session.control.read {session_id}`: the chat's goal, loop and heartbeat. */
+    suspend fun sessionControl(id: String): SessionControlSnapshot?
+
+    /** `session.control {session_id, action, args?}`; [index] is a criterion's place, from 1. */
+    suspend fun runSessionControl(id: String, action: SessionControlAction, index: Int? = null): SessionControlAnswer
 
     /** `session.interrupt {session_id (live)[, execution_generation]}`. */
     suspend fun interrupt(id: String)
@@ -460,6 +469,8 @@ interface ConduitConnection {
     suspend fun setConnectorEnabled(name: String, enabled: Boolean) {}
     suspend fun removeConnector(name: String) {}
     suspend fun installConnector(entry: app.conduit.android.data.ConnectorCatalogEntry, env: Map<String, String>) {}
+    /** Apps signed in through Nous Portal, for [profile] or the one in use; null without a dashboard. */
+    fun hostedAppsApi(profile: String? = null): app.conduit.android.data.HostedAppsApi? = null
 
     fun canManagePlugins(): Boolean = false
     suspend fun agentPlugins(): List<app.conduit.android.data.AgentPluginRow> = emptyList()
@@ -555,6 +566,9 @@ class ConnectionAdapter(val inner: Connection) : ConduitConnection {
         inner.react(id, target, emoji)
     override suspend fun slashCatalog(id: String?): SlashCatalog = inner.slashCatalog(id)
     override suspend fun slashExec(id: String, command: String): SlashExecResult = inner.slashExec(id, command)
+    override suspend fun sessionControl(id: String): SessionControlSnapshot? = inner.sessionControl(id)
+    override suspend fun runSessionControl(id: String, action: SessionControlAction, index: Int?): SessionControlAnswer =
+        inner.runSessionControl(id, action, index)
     override suspend fun interrupt(id: String) = inner.interrupt(id)
     override suspend fun retry(id: String) = inner.retry(id)
     override suspend fun branchSession(id: String, throughCount: Int?, idempotencyKey: String?): String =
@@ -762,6 +776,7 @@ class ConnectionAdapter(val inner: Connection) : ConduitConnection {
     override suspend fun removeConnector(name: String) = inner.removeConnector(name)
     override suspend fun installConnector(entry: app.conduit.android.data.ConnectorCatalogEntry, env: Map<String, String>) =
         inner.installConnector(entry, env)
+    override fun hostedAppsApi(profile: String?) = inner.hostedAppsApi(profile)
 
     override fun canManagePlugins() = inner.canManagePlugins()
     override suspend fun agentPlugins() = inner.agentPlugins()

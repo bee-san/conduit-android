@@ -94,4 +94,17 @@ class WorkspaceFilesTest {
         assertFalse(preview.truncated)
         assertNull(WorkspaceParse.preview(Json.parseToJsonElement("[]")))
     }
+
+    @Test
+    fun `a row keeps the spaces around its name and path`() {
+        val row = WorkspaceParse.entry(Json.parseToJsonElement("""{"name":"a.txt ","path":"/w/a.txt "}"""))!!
+        assertEquals("a.txt ", row.name)
+        assertEquals("/w/a.txt ", row.path)
+    }
+
+    @Test
+    fun `a path the plugin would strip isn't exact`() {
+        listOf("/w/a.txt", "/w/a b.txt", "/w/dir /a.txt").forEach { assertTrue(it, WorkspacePaths.isExact(it)) }
+        listOf("", "/w/a.txt ", " /w", "/w/a\n", "/w/a\u00a0", "/w/a\u0085").forEach { assertFalse(it, WorkspacePaths.isExact(it)) }
+    }
 }

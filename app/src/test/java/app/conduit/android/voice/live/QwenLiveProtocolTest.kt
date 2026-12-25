@@ -197,4 +197,22 @@ class QwenLiveProtocolTest {
         val q = GeminiLiveInstructions.instructions(search = LiveSearch.None)
         assertFalse("Google Search" in q); assertTrue("no web search" in q)
     }
+
+    @Test fun aPhotoGoesToTheImageBufferAfterSomeAudioAndAsksForNoReply() {
+        val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 1)
+        val photo = GeminiLiveProtocol.imageMessage(jpeg)
+        val video = photo["realtimeInput"]!!.jsonObject["video"]!!.jsonObject
+        assertEquals("image/jpeg", video["mimeType"]!!.jsonPrimitive.content)
+        assertArrayEquals(jpeg, Base64.getDecoder().decode(video["data"]!!.jsonPrimitive.content))
+
+        val a = QwenLiveAdapter()
+        val first = a.outbound(photo)
+        // Qwen takes a picture only after some audio: a moment of silence first.
+        assertEquals(listOf("input_audio_buffer.append", "input_image_buffer.append"), first.map { it.type() })
+        assertArrayEquals(jpeg, Base64.getDecoder().decode(first[1]["image"]!!.jsonPrimitive.content))
+        assertEquals(listOf("input_image_buffer.append"), a.outbound(photo).map { it.type() })
+
+        val spoken = QwenLiveAdapter().also { it.audio(byteArrayOf(1, 2)) }
+        assertEquals(listOf("input_image_buffer.append"), spoken.outbound(photo).map { it.type() })
+    }
 }

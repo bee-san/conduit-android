@@ -135,6 +135,27 @@ class DashboardHttpTest {
     }
 
     @Test
+    fun `a change sent once still goes out after an expired password session`() = runBlocking {
+        val bodies = java.util.concurrent.CopyOnWriteArrayList<String>()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
+                "/api/auth/providers" ->
+                    MockResponse().setBody("""{"providers":[{"name":"basic","supports_password":true}]}""")
+                "/auth/password-login" -> MockResponse().setHeader("Set-Cookie", "session=s; Path=/").setBody("{}")
+                else -> {
+                    bodies += request.body.readUtf8()
+                    if (bodies.size == 1) MockResponse().setResponseCode(401) else MockResponse().setBody("""{"ok":true}""")
+                }
+            }
+        }
+        val http = DashboardHttp(baseUrl(), AuthMode.Password("user", "pass"), client)
+
+        http.json("POST", "/api/change", body = Json.parseToJsonElement("""{"a":1}""").jsonObject, sendOnce = true)
+
+        assertEquals(listOf("""{"a":1}""", """{"a":1}"""), bodies.toList())
+    }
+
+    @Test
     fun `password sign-in uses the discovered non-basic provider`() = runBlocking {
         server.enqueue(MockResponse().setBody("""{"providers":[{"name":"local","supports_password":true}]}"""))
         server.enqueue(

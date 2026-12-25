@@ -132,21 +132,6 @@ enum class V2Tab(
         val alwaysShown: Set<V2Tab> = setOf(CHATS, SETTINGS)
 
         fun fromToken(token: String?): V2Tab? = entries.firstOrNull { it.token == token }
-
-        /** Deduplicates, ensures [alwaysShown] are present, and clamps to [MAX_SHOWN]. */
-        fun sanitize(tabs: List<V2Tab>): List<V2Tab> {
-            val unique = tabs.distinct().toMutableList()
-            for (required in alwaysShown) {
-                if (required !in unique) unique.add(required)
-            }
-            if (unique.isEmpty()) return standardOrder
-            while (unique.size > MAX_SHOWN) {
-                val removable = unique.indexOfLast { it !in alwaysShown }
-                if (removable < 0) break
-                unique.removeAt(removable)
-            }
-            return unique
-        }
     }
 }
 
@@ -233,6 +218,7 @@ fun V2CapsuleTabBar(
     modifier: Modifier = Modifier,
     pulseHasUnseen: Boolean = false,
     inboxHasUnread: Boolean = false,
+    inboxHasCritical: Boolean = false,
     settingsHasUpdate: Boolean = false,
     showActionButton: Boolean = true,
     actionAvailable: Boolean = true,
@@ -290,6 +276,13 @@ fun V2CapsuleTabBar(
                         tabs.forEach { tab ->
                             val isSelected = tab == selected
                             val tint = if (isSelected) ConduitColors.Accent else ConduitColors.TextSecondary
+                            // Colour is never the only signal: the Inbox's dot is spoken too.
+                            val spoken = when {
+                                tab != V2Tab.INBOX -> null
+                                inboxHasCritical -> "${tab.title}, ${tr("critical report unread")}"
+                                inboxHasUnread -> "${tab.title}, ${tr("unread reports")}"
+                                else -> null
+                            }
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
@@ -303,6 +296,7 @@ fun V2CapsuleTabBar(
                                             onSelect(tab)
                                         },
                                     )
+                                    .then(if (spoken == null) Modifier else Modifier.semantics { contentDescription = spoken })
                                     .padding(vertical = 4.dp, horizontal = 2.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
@@ -314,14 +308,14 @@ fun V2CapsuleTabBar(
                                         tint = tint,
                                         modifier = Modifier.size(20.dp),
                                     )
-                                    if ((tab == V2Tab.PULSE && pulseHasUnseen) || (tab == V2Tab.INBOX && inboxHasUnread)) {
+                                    if ((tab == V2Tab.PULSE && pulseHasUnseen) || (tab == V2Tab.INBOX && (inboxHasUnread || inboxHasCritical))) {
                                         Box(
                                             modifier = Modifier
                                                 .align(Alignment.TopEnd)
                                                 .offset(x = 5.dp, y = (-3).dp)
                                                 .size(7.dp)
                                                 .clip(CircleShape)
-                                                .background(ConduitColors.Accent),
+                                                .background(if (tab == V2Tab.INBOX && inboxHasCritical) ConduitColors.Destructive else ConduitColors.Accent),
                                         )
                                     }
                                     if (tab == V2Tab.SETTINGS && settingsHasUpdate) {

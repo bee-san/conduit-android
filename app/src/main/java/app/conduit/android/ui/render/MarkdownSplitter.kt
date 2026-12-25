@@ -312,14 +312,20 @@ private val PREVIEW_PATH_REGEX = Regex("""path\s*=\s*(?:"([^"]*)"|'([^']*)')""")
 private val BOARD_LINE_REGEX = Regex("""^::conduit-board\{\s*id\s*=\s*["'][^"']*["']\s*\}$""")
 
 private val PAGE_LINE_REGEX = Regex("""^::page\{(.*)\}$""")
-private val PAGE_ID_REGEX = Regex("""\bid\s*=\s*["']([^"']*)["']""")
-private val PAGE_VERSION_REGEX = Regex("""\bv\s*=\s*["'](\d+)["']""")
+private val PAGE_ATTRIBUTE_REGEX = Regex("""(?<![\w-])(id|v)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=]+)(?!\S))""")
 
-/** `::page{id="…"}`, or with a version `::page{id="…" v="2"}` (the plugin's `page_store.directive`). */
+/**
+ * `::page{id="…"}`, or with a version `::page{id="…" v="2"}` (the plugin's `page_store.directive`), quoted or
+ * bare. A version that is no whole number leaves the line as text: read as left out, it would draw the current
+ * page for a reply that named another (iOS `PageDirective`).
+ */
 private fun parsePage(line: String): PageSegment? {
-    val attrs = PAGE_LINE_REGEX.find(line)?.groupValues?.get(1) ?: return null
-    val id = PAGE_ID_REGEX.find(attrs)?.groupValues?.get(1)?.takeIf(PagesApi::isPageId) ?: return null
-    return PageSegment(id, PAGE_VERSION_REGEX.find(attrs)?.groupValues?.get(1)?.toIntOrNull())
+    val body = PAGE_LINE_REGEX.find(line)?.groupValues?.get(1) ?: return null
+    val attributes = PAGE_ATTRIBUTE_REGEX.findAll(body)
+        .associate { it.groupValues[1] to it.groupValues.drop(2).joinToString("").trim() }
+    val id = attributes["id"]?.takeIf(PagesApi::isPageId) ?: return null
+    val version = attributes["v"] ?: return PageSegment(id, null)
+    return version.toIntOrNull()?.takeIf { it > 0 }?.let { PageSegment(id, it) }
 }
 
 private fun parsePreview(line: String): PreviewSegment? {

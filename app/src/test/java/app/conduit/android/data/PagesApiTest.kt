@@ -61,10 +61,52 @@ class PagesApiTest {
             {"n":1,"created_at":1.5,"size":3,"note":null},{"n":2,"created_at":2,"note":"Added a chart"},{"size":1}]}}""",
         )
         assertEquals(
-            listOf(PageVersion(2, 2000, "Added a chart"), PageVersion(1, 1500, null)),
+            listOf(PageVersion(2, 2000, "Added a chart"), PageVersion(1, 1500, null, bytes = 3)),
             api.versions("habit-1a2b3c"),
         )
         assertEquals("GET /api/plugins/conduit_push/pages/habit-1a2b3c?profile=work", next())
+    }
+
+    @Test fun `a version the host dropped is gone, and one too large to draw says so, without reading either`() {
+        val meta = """{"page":{"id":"habit-1a2b3c","title":"Habits","current":3,"versions":[{"n":2,"size":4194305},{"n":3,"size":9}]}}"""
+        answer(meta)
+        val gone = assertThrows(DashboardHttpException::class.java) { runBlocking { api.open("habit-1a2b3c", version = 1) } }
+        assertEquals(404, gone.status)
+        answer(meta)
+        val large = assertThrows(java.io.IOException::class.java) { runBlocking { api.open("habit-1a2b3c", version = 2) } }
+        assertEquals("This page is too large to show here.", large.message)
+        assertEquals(2, server.requestCount)
+    }
+
+    /** Stores answering from [bodies] by profile; one without a body fails. */
+    private fun stores(bodies: Map<String, String>): List<PageStore> {
+        server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+            override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): MockResponse =
+                bodies[request.requestUrl!!.queryParameter("profile")]?.let { MockResponse().setBody("""{"pages":[$it]}""") }
+                    ?: MockResponse().setResponseCode(500).setBody("""{"detail":"Broken"}""")
+        }
+        val http = DashboardHttp(server.url("/").toString(), AuthMode.Token("tok"), OkHttpClient())
+        return listOf("default" to null, "furina" to "Furina").map { (profile, label) ->
+            PageStore(PagesApi(http) { listOf("profile" to profile) }, profile, label)
+        }
+    }
+
+    private fun row(id: String, title: String, at: Int, description: String = "") =
+        """{"id":"$id","title":"$title","description":"$description","updated_at":$at,"current":1}"""
+
+    @Test fun `every bot's pages are listed newest first, the same id in two profiles as two pages`() = runBlocking {
+        val own = row("habit-1a2b3c", "Habits", 200)
+        val rows = stores(mapOf("default" to own, "furina" to row("habit-1a2b3c", "Habits", 300) + "," + row("trips-ccc", "Trips", 100, "By train")))
+            .listPages(emptyList())
+        assertEquals(listOf("furina|habit-1a2b3c", "default|habit-1a2b3c", "furina|trips-ccc"), rows.map { it.key })
+        assertEquals(listOf("furina|trips-ccc"), rows.filter { it.matches("TRAIN ") }.map { it.key })
+        assertEquals(2, rows.count { it.matches("furina") })
+        assertEquals(3, rows.count { it.matches("  ") })
+
+        // One that can't be read keeps what it showed.
+        assertEquals(rows.map { it.key }, stores(mapOf("default" to own)).listPages(rows).map { it.key })
+        val none = assertThrows(DashboardHttpException::class.java) { runBlocking { stores(emptyMap()).listPages(rows) } }
+        assertEquals(500, none.status)
     }
 
     @Test fun `a deleted page says 404`() {

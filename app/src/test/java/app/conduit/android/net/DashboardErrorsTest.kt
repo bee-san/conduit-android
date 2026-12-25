@@ -47,6 +47,7 @@ class DashboardErrorsTest {
                 "Sign in again, then try once more.",
             dashboardErrorMessage(AuthError.BadCredentials),
         )
+        assertTrue(dashboardErrorMessage(AuthError.AccessDenied).startsWith("Conduit reached the server, but it refused this device."))
         assertEquals(401, dashboardStatusCode(AuthError.BadCredentials))
         assertEquals(429, dashboardStatusCode(AuthError.RateLimited))
         assertNull(dashboardStatusCode(AuthError.NotHermes))

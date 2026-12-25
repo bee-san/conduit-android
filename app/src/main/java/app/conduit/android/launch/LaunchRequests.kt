@@ -66,6 +66,21 @@ object BotLinkBus {
     fun consume() { _pending.value = null }
 }
 
+/**
+ * A tap in a chat on `conduit://settings/voice`, until AppNav opens Voice settings: Hermes gives this link
+ * when "Let Hermes change settings" is off. Only from inside the app, as on iOS.
+ */
+object VoiceSettingsLinkBus {
+    private val _pending = MutableStateFlow(false)
+    val pending: StateFlow<Boolean> = _pending.asStateFlow()
+
+    fun isLink(uri: String): Boolean = uri.trimEnd('/').equals("conduit://settings/voice", ignoreCase = true)
+
+    fun set() { _pending.value = true }
+
+    fun consume() { _pending.value = false }
+}
+
 /** A `conduit://new?profile=<name>` handoff, keeping the requested profile without switching shared credentials. */
 object NewChatLinkBus {
     private val _pending = MutableStateFlow<String?>(null)

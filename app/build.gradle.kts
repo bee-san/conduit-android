@@ -127,6 +127,7 @@ dependencies {
     implementation(libs.browser)
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
+    implementation(libs.coil.svg)
     // Inline video in replies and media cards (iOS AVPlayer), played in place
     // instead of handed to whichever app takes an ACTION_VIEW intent.
     implementation(libs.media3.exoplayer)
@@ -143,6 +144,9 @@ dependencies {
     implementation(libs.camera.view)
     implementation(libs.mlkit.barcode.scanning)
     implementation(libs.guava)
+    // GPT-Live's audio and events travel over WebRTC, which Android doesn't have. This is Google's library in the
+    // smaller of the builds made for LiveKit (7.7 MB on arm64, not 12.3), under a package name of its own.
+    implementation(libs.webrtc)
 
     testImplementation(libs.junit)
     testImplementation(libs.org.json)

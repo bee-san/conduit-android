@@ -94,10 +94,11 @@ class GeminiLiveSession(
         fun onFailed(message: String)
     }
 
-    private class Connection(val wire: LiveWire?) {
+    private class Connection(val wire: LiveWire?, val takesPhotos: Boolean) {
         @Volatile lateinit var socket: WebSocket
         @Volatile var ready = false
         @Volatile var close: LiveServerClose? = null
+        val backlog = LiveAudioBacklog()
     }
 
     private val lock = Any()
@@ -134,9 +135,24 @@ class GeminiLiveSession(
     fun sendAudio(pcm16: ByteArray) {
         val connection = active ?: return
         if (!connection.ready) return
-        if (connection.socket.queueSize() > MAX_QUEUED_AUDIO_BYTES) return
-        val frame = connection.wire?.audio(pcm16) ?: GeminiLiveProtocol.audioMessage(pcm16)
-        connection.socket.send(frame.toString())
+        synchronized(connection) {
+            if (!connection.backlog.admitsAudio(connection.socket.queueSize())) return
+            val frame = (connection.wire?.audio(pcm16) ?: GeminiLiveProtocol.audioMessage(pcm16)).toString()
+            connection.backlog.audioQueued(frame.length)
+            connection.socket.send(frame)
+        }
+    }
+
+    /** Shows the model a photo at once; false when it can't see one or the connection isn't up. */
+    fun sendPhoto(jpeg: ByteArray): Boolean {
+        val connection = active?.takeIf { it.ready && it.takesPhotos } ?: return false
+        val message = GeminiLiveProtocol.imageMessage(jpeg)
+        // Not between a microphone chunk and its place in the queue: Qwen wants audio first.
+        synchronized(connection) {
+            val frames = (connection.wire?.outbound(message) ?: listOf(message)).map { it.toString() }
+            connection.backlog.photoQueued(frames.sumOf { it.length })
+            return frames.all { connection.socket.send(it) }
+        }
     }
 
     fun stop() {
@@ -171,7 +187,7 @@ class GeminiLiveSession(
                         throw GeminiLiveTokenException(tr("Invalid Qwen Live credential."))
                     }
                 }
-                val connection = Connection(wire)
+                val connection = Connection(wire, token.takesPhotos)
                 val socketListener = object : WebSocketListener() {
                     override fun onOpen(webSocket: WebSocket, response: Response) {
                         write(webSocket, wire, setup(token, handle))
@@ -340,5 +356,29 @@ class GeminiLiveSession(
             Request.Builder().url(token.connectUrl).apply {
                 token.upgradeHeaders.forEach { (name, value) -> header(name, value) }
             }.build()
+    }
+}
+
+/**
+ * Which microphone chunks still go out: a connection that is backed up drops them, but audio waiting
+ * behind a photo isn't late until the photo has left the queue.
+ */
+internal class LiveAudioBacklog {
+    private var photo = 0L
+    private var behindPhoto = 0L
+
+    fun photoQueued(bytes: Int) {
+        photo += bytes
+        behindPhoto = 0
+    }
+
+    fun audioQueued(bytes: Int) {
+        behindPhoto += bytes
+    }
+
+    /** Whether one more chunk may join the [queued] bytes. */
+    fun admitsAudio(queued: Long): Boolean {
+        if (queued <= behindPhoto) photo = 0
+        return queued <= GeminiLiveSession.MAX_QUEUED_AUDIO_BYTES + photo
     }
 }

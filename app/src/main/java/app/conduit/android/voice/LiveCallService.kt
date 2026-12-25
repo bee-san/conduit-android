@@ -56,9 +56,9 @@ class LiveCallService : Service() {
         ensureChannel(this)
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
         val shown = runCatching { ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(call), type) }
-            // The call goes on while Conduit is on screen, as it does without the service.
             .onFailure { Log.w(VOICE_LOG_TAG, "no foreground service for the call: ${it.javaClass.simpleName}") }
         if (shown.isFailure) {
+            calls.onServiceRefused()
             stopSelf()
             return START_NOT_STICKY
         }
@@ -119,7 +119,10 @@ class LiveCallService : Service() {
         /** Conduit is on screen, so a plain start is allowed and carries no deadline to go foreground. */
         fun start(context: Context) {
             runCatching { context.startService(Intent(context, LiveCallService::class.java)) }
-                .onFailure { Log.w(VOICE_LOG_TAG, "couldn't start the call's service: ${it.javaClass.simpleName}") }
+                .onFailure {
+                    Log.w(VOICE_LOG_TAG, "couldn't start the call's service: ${it.javaClass.simpleName}")
+                    (context.applicationContext as ConduitApp).liveCalls.onServiceRefused()
+                }
         }
 
         fun stop(context: Context) {

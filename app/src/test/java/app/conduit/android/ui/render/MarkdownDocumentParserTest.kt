@@ -129,6 +129,29 @@ class MarkdownDocumentParserTest {
         assertTrue(quote.blocks[1] is MarkdownBlock.ListBlock)
     }
 
+    private fun cutQuote(shown: String, cutOff: String) =
+        MarkdownDocumentParser.parse(shown, cutOff).last() as MarkdownBlock.BlockQuote
+
+    @Test
+    fun aQuoteCutByACollapsedReplyKnowsItsWholeText() {
+        val quote = cutQuote("> a\n>\n> > b\n>", "> > c\n> d\n\n> other")
+        assertEquals("a\n\n> b", quote.rawText)
+        assertEquals("a\n\n> b\n\n> c\nd", quote.wholeText)
+        // The blank line ended the first inner quote.
+        assertEquals("b", (quote.blocks.last() as MarkdownBlock.BlockQuote).wholeText)
+        val inner = cutQuote("> > b", "> > c\n> d").blocks.last() as MarkdownBlock.BlockQuote
+        assertEquals("b\nc", inner.wholeText)
+    }
+
+    @Test
+    fun aQuoteThatIsCompleteTakesNothingFromTheCutOffText() {
+        assertEquals("a", cutQuote("> a", "\n> b").wholeText)
+        assertEquals("a", cutQuote("> a", "b\n> c").wholeText)
+        assertEquals("a", cutQuote("> a", "").wholeText)
+        val first = MarkdownDocumentParser.parse("> a\n\ntext", "> b").first() as MarkdownBlock.BlockQuote
+        assertEquals("a", first.wholeText)
+    }
+
     @Test
     fun fencedCodeBlocksPreserveLanguageAndContent() {
         val md = """

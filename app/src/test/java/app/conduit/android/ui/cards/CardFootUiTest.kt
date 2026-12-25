@@ -39,6 +39,19 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
+/** A reply reads Read Aloud off the app. Attached without onCreate, as MiniAppAskTest does. */
+internal fun replyContext(host: Context): Context {
+    val base: Context = RuntimeEnvironment.getApplication()
+    val app = ConduitApp()
+    ContextWrapper::class.java.getDeclaredMethod("attachBaseContext", Context::class.java)
+        .apply { isAccessible = true }.invoke(app, base)
+    ConduitApp::class.java.getDeclaredField("readAloud").apply { isAccessible = true }
+        .set(app, ReadAloudController(base, VoicePrefs(base)) { null })
+    return object : ContextWrapper(host) {
+        override fun getApplicationContext(): Context = app
+    }
+}
+
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class, qualifiers = "w360dp-h640dp")
 class CardFootUiTest {
@@ -65,19 +78,6 @@ class CardFootUiTest {
     private val dayOut = """{"type":"timeline","title":"Day out","timeline":[{"label":"Today","stops":[{"text":"Gardens"}]}],
         "actions":[{"label":"Ask for another","action":"send","target":"Show me another option"},
         {"label":"Book tickets","action":"tap","id":"book","confirm":"Book two tickets?"}]}"""
-
-    /** A reply reads Read Aloud off the app. Attached without onCreate, as MiniAppAskTest does. */
-    private fun replyContext(host: Context): Context {
-        val base: Context = RuntimeEnvironment.getApplication()
-        val app = ConduitApp()
-        ContextWrapper::class.java.getDeclaredMethod("attachBaseContext", Context::class.java)
-            .apply { isAccessible = true }.invoke(app, base)
-        ConduitApp::class.java.getDeclaredField("readAloud").apply { isAccessible = true }
-            .set(app, ReadAloudController(base, VoicePrefs(base)) { null })
-        return object : ContextWrapper(host) {
-            override fun getApplicationContext(): Context = app
-        }
-    }
 
     private fun show(board: CardBoard, context: Boolean = true) = composeRule.setContent {
         CompositionLocalProvider(LocalCardActions provides if (context) actions() else null) {

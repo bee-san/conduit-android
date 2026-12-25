@@ -224,4 +224,12 @@ class GeminiLiveTokenTest {
         )
         assertTrue(cleartextToken.upgradeHeaders.isEmpty())
     }
+
+    @Test fun onlyGeminiAndQwenOutsideATokenPlanSeePhotos() {
+        fun token(provider: DirectLiveProvider, url: String) = GeminiLiveToken("t", "m", url, voice = null, provider = provider)
+        assertTrue(token(DirectLiveProvider.Gemini, "wss://generativelanguage.googleapis.com/ws").takesPhotos)
+        assertTrue(token(DirectLiveProvider.Qwen, "wss://ws-1.cn-beijing.maas.aliyuncs.com/api-ws/v1/realtime").takesPhotos)
+        assertFalse(token(DirectLiveProvider.Qwen, "wss://token-plan.cn-beijing.maas.aliyuncs.com/api-ws/v1/realtime").takesPhotos)
+        assertFalse(token(DirectLiveProvider.Grok, "").takesPhotos)
+    }
 }

@@ -23,7 +23,12 @@ sealed interface MarkdownBlock {
     data class Heading(val level: Int, val text: String) : MarkdownBlock
     data class Paragraph(val text: String) : MarkdownBlock
     data class CodeBlock(val language: String?, val code: String) : MarkdownBlock
-    data class BlockQuote(val blocks: List<MarkdownBlock>, val rawText: String) : MarkdownBlock
+    /** [wholeText] also holds the lines a collapsed reply leaves out; the rest is what's drawn. */
+    data class BlockQuote(
+        val blocks: List<MarkdownBlock>,
+        val rawText: String,
+        val wholeText: String = rawText,
+    ) : MarkdownBlock
     data class ListBlock(val items: List<MarkdownListItem>) : MarkdownBlock
     data class Table(
         val headers: List<String>,
@@ -54,9 +59,11 @@ object MarkdownDocumentParser {
     private val TABLE_SEP_REGEX = Regex("""^\s*\|?[\s:|-]+\|?\s*$""")
     private val HTML_TAG_STRIP_REGEX = Regex("""<[^>]+>""")
 
-    fun parse(markdown: String): List<MarkdownBlock> = parseInternal(markdown, depth = 0)
+    /** [cutOff] is what follows [markdown] in the full text when only its start is shown. */
+    fun parse(markdown: String, cutOff: String = ""): List<MarkdownBlock> =
+        parseInternal(markdown, depth = 0, cutOff = cutOff.lines())
 
-    private fun parseInternal(markdown: String, depth: Int): List<MarkdownBlock> {
+    private fun parseInternal(markdown: String, depth: Int, cutOff: List<String> = emptyList()): List<MarkdownBlock> {
         if (markdown.isEmpty()) return emptyList()
         val normalized = markdown.replace("\r\n", "\n").replace('\r', '\n')
         val lines = normalized.split('\n')
@@ -99,14 +106,16 @@ object MarkdownDocumentParser {
                         i++
                     }
                     val raw = quoteLines.joinToString("\n").trim()
+                    val hidden = if (i == n) cutOff.takeWhile(::isBlockQuoteLine).map(::stripQuotePrefix) else emptyList()
                     val innerBlocks = if (depth < MAX_QUOTE_DEPTH && raw.isNotEmpty()) {
-                        parseInternal(raw, depth + 1)
+                        // raw is trimmed, and a blank line it lost ends a quote inside this one.
+                        parseInternal(raw, depth + 1, quoteLines.takeLastWhile(String::isBlank) + hidden)
                     } else if (raw.isNotEmpty()) {
                         listOf(MarkdownBlock.Paragraph(raw))
                     } else {
                         emptyList()
                     }
-                    blocks.add(MarkdownBlock.BlockQuote(innerBlocks, raw))
+                    blocks.add(MarkdownBlock.BlockQuote(innerBlocks, raw, (quoteLines + hidden).joinToString("\n").trim()))
                 }
 
                 parseDetails(lines, i, depth) != null -> {

@@ -14,7 +14,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -22,7 +25,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -69,6 +75,28 @@ fun ScreenQuestionVoiceBanner(
                 if (onNewChat != null) ScreenshotNewChatButton(onClick = onNewChat)
             }
         }
+    }
+}
+
+/** Why a screenshot still waits for Hermes. Not a toast: Android 12+ cuts those to two lines. */
+@Composable
+fun ScreenshotWaitingBanner(message: String, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .floatingBanner(ConduitRadius.Banner, ConduitColors.Attention.copy(alpha = 0.35f), 6.dp)
+            .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(Icons.Rounded.CloudOff, contentDescription = null, tint = ConduitColors.Attention, modifier = Modifier.size(18.dp))
+        Text(
+            message,
+            style = MaterialTheme.typography.bodySmall,
+            color = ConduitColors.TextPrimary,
+            modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+        )
+        BannerCloseButton(onDismiss)
     }
 }
 

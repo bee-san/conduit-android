@@ -140,4 +140,17 @@ class WorkspaceTextCacheTest {
         cache().remove("default", "/w/file.txt")
         assertNull(cache().loadAny("default", "/w/file.txt"))
     }
+
+    @Test
+    fun `removing a folder forgets the previews inside it only`() {
+        listOf("/w/src/a.txt", "/w/src/deep/b.txt", "/w/src2/c.txt").forEach { cache().store("default", it, preview("x")) }
+        cache().store("work", "/w/src/a.txt", preview("x"))
+
+        cache().removeUnder("default", "/w/src")
+
+        assertNull(cache().loadAny("default", "/w/src/a.txt"))
+        assertNull(cache().loadAny("default", "/w/src/deep/b.txt"))
+        assertEquals("x", cache().loadAny("default", "/w/src2/c.txt")?.text)
+        assertEquals("x", cache().loadAny("work", "/w/src/a.txt")?.text)
+    }
 }

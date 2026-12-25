@@ -9,6 +9,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import app.conduit.android.data.AttachmentText
 import app.conduit.android.data.SessionAuthority
+import app.conduit.android.data.SessionSource
 import app.conduit.android.data.SplitPrompt
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
@@ -60,10 +61,12 @@ object Parse {
                     ?: boolOf(obj["isPinned"])
                     ?: false,
                 model = nonBlank(stringOf(obj["model"])),
-                source = nonBlank(stringOf(obj["source"])),
+                source = sessionSource(obj),
                 unread = boolOf(obj["unread"])
                     ?: boolOf(obj["isUnread"])
                     ?: boolOf(obj["is_unread"]),
+                lineageRootId = nonBlank(stringOf(obj["_lineage_root_id"])),
+                lineageIds = lineageIds(obj),
             )
         }
     }
@@ -112,14 +115,34 @@ object Parse {
                 archived = archived && !savedCall,
                 pinned = boolOf(obj["pinned"]) ?: false,
                 model = nonBlank(stringOf(obj["model"])),
-                source = if (savedCall) "voice" else nonBlank(stringOf(obj["source"])),
+                source = if (savedCall) "voice" else sessionSource(obj),
                 unread = boolOf(obj["unread"]),
                 // A single segment's last visible row can't speak for a whole lineage.
                 lastReadAt = numberOf(obj["last_read_at"])?.takeIf {
                     "_lineage_ids" !in obj && "_lineage_root_id" !in obj && numberOf(obj["last_active"]) != null
                 },
+                lineageRootId = nonBlank(stringOf(obj["_lineage_root_id"])),
+                lineageIds = lineageIds(obj),
             )
         }
+    }
+
+    private fun lineageIds(row: JsonObject): List<String> =
+        (row["_lineage_ids"] as? JsonArray).orEmpty().mapNotNull { nonBlank(stringOf(it)) }
+
+    /**
+     * Hermes' `source`, or the platform a chat was handed off to once that is done (iOS
+     * `classifySource`). A pending or failed handoff names its platform too, but the chat is still
+     * where it started.
+     */
+    private fun sessionSource(row: JsonObject): String? {
+        val source = nonBlank(stringOf(row["source"]))
+        val platform = nonBlank(stringOf(row["handoff_platform"])) ?: return source
+        val state = nonBlank(stringOf(row["handoff_state"]))
+        val done = state == null || state.equals("completed", ignoreCase = true)
+        val unnamed = SessionSource.of(source).let { it == SessionSource.Chat || it == SessionSource.Other }
+        val moved = done && unnamed && SessionSource.of(platform) != SessionSource.Other
+        return if (moved) platform else source
     }
 
     // ------------------------------------------------------------------
@@ -925,6 +948,9 @@ object Parse {
                 )
             }
 
+            "session.control.update" -> SessionControlSnapshot.from(payload)
+                ?.let { StreamEvent.SessionControl(sessionId, it) }
+
             "message.interrupted", "session.interrupted", "interrupted" ->
                 StreamEvent.Interrupted(sessionId = sessionId)
 
@@ -1251,6 +1277,9 @@ object Parse {
             else -> output?.let(SlashExecResult::Print)
         } ?: SlashExecResult.Empty
     }
+
+    /** Commands that change the chat's goal, loop or heartbeat, old names included (iOS `sessionControlCommands`). */
+    val sessionControlCommands: Set<String> = setOf("goal", "subgoal", "loop", "proactive", "heartbeat", "hb")
 
     /** What a `slash.exec` result prints: an exec/plugin output, a prefill notice, an alias's output. */
     fun slashOutput(result: JsonElement): String? = slashExecResult(result).printedText

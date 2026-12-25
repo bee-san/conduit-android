@@ -33,6 +33,7 @@ enum class VoiceCallEngine(val wire: String) {
             VoiceMode.Classic -> null
             VoiceMode.GeminiLive -> GeminiLive
             VoiceMode.QwenLive -> QwenLive
+            VoiceMode.GptLive -> GptLive
             VoiceMode.GrokLive -> GrokLive
             VoiceMode.LocalLive -> LocalLive
         }

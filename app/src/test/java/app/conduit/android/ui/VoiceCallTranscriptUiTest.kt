@@ -14,6 +14,7 @@ import app.conduit.android.voice.history.FakeVoiceHost
 import app.conduit.android.voice.history.VoiceCallLink
 import app.conduit.android.voice.history.VoiceCallStore
 import app.conduit.android.voice.history.VoiceHistoryApi
+import app.conduit.android.voice.history.VoiceSavesState
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -74,6 +75,19 @@ class VoiceCallTranscriptUiTest {
         composeRule.onNodeWithText("Try Again").performClick()
         composeRule.onNodeWithText("Tomato.").assertIsDisplayed()
         composeRule.onNodeWithText("Try Again").assertDoesNotExist()
+    }
+
+    @Test fun `with saving off the waiting calls aren't said to be retried, and can still be saved`() {
+        var asked = 0
+        composeRule.setContent {
+            MaterialTheme(typography = ConduitTypography) {
+                androidx.compose.foundation.layout.Column { UnsavedCallsSection(VoiceSavesState(pending = 2), saveCalls = false) { asked++ } }
+            }
+        }
+        composeRule.onNodeWithText("Saving calls is off", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("retries them automatically", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("Save Now").performClick()
+        composeRule.runOnIdle { assertEquals(1, asked) }
     }
 
     @Test fun `one the host no longer has offers nothing to try`() {

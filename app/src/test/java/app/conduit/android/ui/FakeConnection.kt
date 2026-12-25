@@ -19,6 +19,9 @@ import app.conduit.android.proto.ReactionResult
 import app.conduit.android.proto.ReactionTarget
 import app.conduit.android.proto.RedirectOutcome
 import app.conduit.android.proto.SessionCompress
+import app.conduit.android.proto.SessionControlAction
+import app.conduit.android.proto.SessionControlAnswer
+import app.conduit.android.proto.SessionControlSnapshot
 import app.conduit.android.proto.SessionSummary
 import app.conduit.android.proto.SessionUsageReadout
 import app.conduit.android.proto.SlashCatalog
@@ -40,15 +43,32 @@ class FakeConnection(val signInError: Throwable? = null) : ConduitConnection {
     var refreshPluginCapabilitiesCalls = 0
     var botWorkApiResult: BotWorkApi? = null
     var needsYouApiResult: NeedsYouApi? = null
+    var activeSessionsResult: kotlinx.serialization.json.JsonElement? = null
 
     override suspend fun refreshPluginCapabilities(): NotifierPluginCapabilities {
         refreshPluginCapabilitiesCalls++
         return pluginCapabilities.value
     }
 
+    var workspaceApiResult: app.conduit.android.data.WorkspaceApi? = null
+
+    override fun workspaceApi(): app.conduit.android.data.WorkspaceApi? = workspaceApiResult
+
     override fun botWorkApi(): BotWorkApi? = botWorkApiResult
 
     override fun needsYouApi(): NeedsYouApi? = needsYouApiResult
+    override suspend fun activeSessions(profile: String) = activeSessionsResult
+
+    var hostedApps: app.conduit.android.data.HostedAppsApi? = null
+    override fun hostedAppsApi(profile: String?) = hostedApps
+
+    var connectors = emptyList<app.conduit.android.data.ConnectorServer>()
+    override suspend fun connectorServers() = connectors
+    val connectorTests = mutableListOf<String>()
+    override suspend fun testConnector(name: String): app.conduit.android.data.ConnectorProbe {
+        connectorTests += name
+        return app.conduit.android.data.ConnectorProbe(true, null, emptyList())
+    }
 
     var lastCredentials: Credentials? = null
     override val dashboardProfile = MutableStateFlow<String?>(null)
@@ -102,6 +122,12 @@ class FakeConnection(val signInError: Throwable? = null) : ConduitConnection {
     var slashExecError: Throwable? = null
     var slashExecHandler: ((String, String) -> SlashExecResult)? = null
     val slashExecCalls = mutableListOf<Pair<String, String>>()   // (id, command)
+
+    // goal, loop and heartbeat
+    var sessionControlRead: suspend (String) -> SessionControlSnapshot? = { null }
+    var sessionControlRun: suspend (SessionControlAction) -> SessionControlAnswer = { SessionControlAnswer(null, null) }
+    val sessionControlReads = mutableListOf<String>()
+    val sessionControlCalls = mutableListOf<Triple<String, SessionControlAction, Int?>>()   // (id, action, index)
 
     // interrupt
     val interruptCalls = mutableListOf<String>()
@@ -164,6 +190,7 @@ class FakeConnection(val signInError: Throwable? = null) : ConduitConnection {
     var profilesResult: List<String> = listOf("default")
     var botRosterResult: app.conduit.android.proto.BotRosterSnapshot? = null
     var botRosterError: Throwable? = null
+    val botAvatars = mutableMapOf<String, ByteArray>()
     var sessionsError: Throwable? = null
     var sessionsCalls = 0
 
@@ -226,6 +253,7 @@ class FakeConnection(val signInError: Throwable? = null) : ConduitConnection {
     override suspend fun profiles(): List<String> = profilesResult
     override suspend fun botRoster(): app.conduit.android.proto.BotRosterSnapshot? =
         botRosterError?.let { throw it } ?: botRosterResult
+    override suspend fun botAvatar(name: String): ByteArray? = botAvatars[name]
     override suspend fun modelDefaults(): app.conduit.android.data.ProfileModelDefaults? {
         modelDefaultsCalls++
         modelDefaultsError?.let { throw it }
@@ -344,6 +372,16 @@ class FakeConnection(val signInError: Throwable? = null) : ConduitConnection {
         slashExecHandler?.let { return it(id, command) }
         slashExecError?.let { throw it }
         return slashExecResult
+    }
+
+    override suspend fun sessionControl(id: String): SessionControlSnapshot? {
+        sessionControlReads += id
+        return sessionControlRead(id)
+    }
+
+    override suspend fun runSessionControl(id: String, action: SessionControlAction, index: Int?): SessionControlAnswer {
+        sessionControlCalls += Triple(id, action, index)
+        return sessionControlRun(action)
     }
 
     override suspend fun interrupt(id: String) { interruptCalls += id }

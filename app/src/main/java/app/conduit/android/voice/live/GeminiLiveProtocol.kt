@@ -19,8 +19,8 @@ import kotlinx.serialization.json.putJsonObject
  * from iOS `Shared/GeminiLive/GeminiLiveProtocol.swift`. Pure encode and
  * decode: no sockets, no audio.
  *
- * Not ported: the thinking level (Gemini 4 Live's background reasoning) and
- * images; calls run in the model's fast mode.
+ * Not ported: the thinking level (Gemini 4 Live's background reasoning);
+ * calls run in the model's fast mode.
  */
 object GeminiLiveProtocol {
     /** Used only when the host's token names no model. */
@@ -100,6 +100,16 @@ object GeminiLiveProtocol {
             putJsonObject("audio") {
                 put("mimeType", INPUT_MIME_TYPE)
                 put("data", base64(pcm16))
+            }
+        }
+    }
+
+    /** A still picture as one video frame: it interrupts no reply, and the model sees it with the user's next words. */
+    fun imageMessage(jpeg: ByteArray): JsonObject = buildJsonObject {
+        putJsonObject("realtimeInput") {
+            putJsonObject("video") {
+                put("mimeType", "image/jpeg")
+                put("data", base64(jpeg))
             }
         }
     }

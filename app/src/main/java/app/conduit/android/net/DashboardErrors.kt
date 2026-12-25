@@ -1,5 +1,6 @@
 package app.conduit.android.net
 
+import app.conduit.android.data.ConnectionSetupTestFailure
 import app.conduit.android.data.tr
 import app.conduit.android.data.trf
 import kotlinx.coroutines.CancellationException
@@ -22,7 +23,7 @@ const val DASHBOARD_UNREACHABLE_502_MESSAGE =
 fun dashboardStatusCode(error: Throwable): Int? = when (error) {
     is DashboardHttpException -> error.status
     is AuthError.Server -> error.status
-    AuthError.BadCredentials -> 401
+    AuthError.BadCredentials, AuthError.AccessDenied -> 401
     AuthError.RateLimited -> 429
     is AuthError.Network -> 0
     else -> null
@@ -34,7 +35,7 @@ fun dashboardStatusCode(error: Throwable): Int? = when (error) {
  * catches) as a refused route.
  */
 fun AuthError.toDashboardHttpException(): DashboardHttpException = when (this) {
-    AuthError.BadCredentials -> DashboardHttpException(401, "")
+    AuthError.BadCredentials, AuthError.AccessDenied -> DashboardHttpException(401, "")
     AuthError.RateLimited -> DashboardHttpException(429, "")
     AuthError.NotHermes -> DashboardHttpException(404, tr("That address isn't a Hermes dashboard."))
     is AuthError.Network -> DashboardHttpException(0, cause.message.orEmpty())
@@ -60,6 +61,7 @@ fun dashboardErrorMessage(error: Throwable): String = when (error) {
             if (error.status == 502) tr(DASHBOARD_UNREACHABLE_502_MESSAGE)
             else DashboardHttpException(error.status, "").userMessage
         AuthError.BadCredentials -> DashboardHttpException(401, "").userMessage
+        AuthError.AccessDenied -> ConnectionSetupTestFailure.of(error).message
         AuthError.RateLimited -> DashboardHttpException(429, "").userMessage
         is AuthError.Network -> DashboardHttpException.NETWORK_MESSAGE
         AuthError.NotHermes -> tr("That address isn't a Hermes dashboard.")

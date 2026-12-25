@@ -80,6 +80,8 @@ class VoiceCallStore(
     private val dashboard: () -> String?,
     private val profile: () -> String,
     private val oneshot: VoiceOneshot = VoiceOneshot { _, _, _, _, _ -> null },
+    /** Settings > Voice > Save calls to Sessions. While it is off, a queued call leaves the phone only by Save Now. */
+    private val savesByItself: () -> Boolean = { true },
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val lock = Any()
@@ -158,20 +160,23 @@ class VoiceCallStore(
         (queue.filterNot { it.save.callId == call.save.callId } + call).takeLast(MAXIMUM_QUEUED)
     }
 
-    /** Retries what is queued for the open dashboard, oldest first. Returns the last reason a call didn't save. */
-    suspend fun drain(): Throwable? = saving.withLock {
+    /**
+     * Retries what is queued for the open dashboard, oldest first; [asked] by the user, also with saving off.
+     * Returns the last reason a call didn't save.
+     */
+    suspend fun drain(asked: Boolean = false): Throwable? = saving.withLock {
         prune()
         var failure: Throwable? = null
         val here = dashboard() ?: return@withLock null
         val client = api() ?: return@withLock null
         for (entry in waiting(here)) {
-            if (running != null) break
+            if (running != null || !(asked || savesByItself())) break
             // Switched meanwhile: the rest stay queued for this dashboard.
             if (dashboard() != here) break
-            val error = settle(entry, client) ?: continue
+            val error = settle(entry, client, asked) ?: continue
             failure = error
             // The host refused this call alone: those behind it still save.
-            val refused = (error as? DashboardHttpException)?.status in setOf(400, 413)
+            val refused = error is VoiceHistoryException.RowUnavailable || (error as? DashboardHttpException)?.status in setOf(400, 413)
             if (error is VoiceHistoryException.CannotSave) _saves.update { it.copy(blocked = true) }
             if (!refused) break
         }
@@ -180,8 +185,8 @@ class VoiceCallStore(
         failure
     }
 
-    /** Saves one queued call and files it; the reason when it stays queued. */
-    private suspend fun settle(queued: QueuedVoiceCall, client: VoiceHistoryApi): Throwable? {
+    /** Saves one queued call and files it; the reason when the host didn't take it. */
+    private suspend fun settle(queued: QueuedVoiceCall, client: VoiceHistoryApi, asked: Boolean): Throwable? {
         var entry = queued
         repeat(2) {
             val save = entry.save
@@ -191,6 +196,8 @@ class VoiceCallStore(
                 entry = entry.copy(save = save.copy(title = title))
                 replace(entry, entry)
             }
+            // Saving was turned off while the title was made, or between the two tries.
+            if (!asked && !savesByItself()) return null
             try {
                 val result = client.save(entry.save, entry.profile)
                 replace(entry, null)
@@ -198,12 +205,9 @@ class VoiceCallStore(
                 return null
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: VoiceHistoryException.RowUnavailable) {
+            } catch (e: VoiceHistoryException.RowUnavailable) {
                 // The chat or the row is gone: the call becomes a row of its own.
-                if (save.sessionId == null && save.chatId == null) {
-                    replace(entry, null)
-                    return null
-                }
+                if (save.sessionId == null && save.chatId == null) return e
                 val alone = entry.copy(
                     save = save.copy(callId = UUID.randomUUID().toString(), sessionId = null, chatId = null, ringId = null, title = null),
                     link = null,
@@ -277,7 +281,7 @@ class VoiceCallStore(
         _saves.update { it.copy(saving = true, result = null) }
         try {
             val before = _saves.value.pending
-            val failure = drain()
+            val failure = drain(asked = true)
             val left = _saves.value.pending
             _saves.update { it.copy(result = if (left > 0) resultLine(before - left, left, failure) else null) }
         } finally {
@@ -291,6 +295,7 @@ class VoiceCallStore(
             is VoiceHistoryException.CannotSave -> tr("Your Hermes server can't save these calls yet.")
             is VoiceHistoryException.Busy -> tr("Hermes is busy with that conversation. Try again in a moment.")
             is DashboardHttpException -> failure.userMessage
+            is VoiceHistoryException -> tr("The dashboard answered unexpectedly. Try again.")
             else -> tr("Conduit couldn't reach your Hermes server.")
         }
         return if (saved > 0) trf("Saved %s. Still waiting: %s. %s", saved, waiting, reason) else trf("Nothing saved. %s", reason)
@@ -383,7 +388,7 @@ class VoiceCallStore(
     private fun isTooOld(call: QueuedVoiceCall) = now() - call.queuedAt > MAXIMUM_AGE_MS
 
     /** Drops what waited too long, also when no host is there to ask. */
-    private fun prune() {
+    fun prune() {
         if (synchronized(lock) { queue.any(::isTooOld) }) change { it }
     }
 

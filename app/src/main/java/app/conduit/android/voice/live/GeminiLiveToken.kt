@@ -83,6 +83,9 @@ class GeminiLiveToken(
 ) {
     val isQwen: Boolean get() = provider == DirectLiveProvider.Qwen
 
+    /** Whether this call's model sees photos: a Bailian Token Plan's qwen-audio takes voice only. */
+    val takesPhotos: Boolean get() = provider.takesPhotos && !webSocketUrl.startsWith("wss://token-plan.", ignoreCase = true)
+
     /**
      * The URL to open: for header-authenticated tokens (Qwen, OAuth / Vertex / AI Ultra bearer),
      * the credential stays out of the URL; for query-authenticated tokens, it is appended unless
@@ -188,16 +191,16 @@ class GeminiLiveTokenClient(
     }
 
     /** The profile's SOUL.md persona for a new call; null when it has none or the plugin predates the route. */
-    suspend fun personality(): String? = try {
-        personality(call("GET", PERSONALITY_PATH, null, DEFAULT_TIMEOUT_MS))
+    suspend fun personality(profile: String = this.profile()): String? = try {
+        personality(call("GET", PERSONALITY_PATH, null, DEFAULT_TIMEOUT_MS, profile))
     } catch (e: kotlinx.coroutines.CancellationException) {
         throw e
     } catch (_: Exception) {
         null
     }
 
-    private suspend fun call(method: String, path: String, body: JsonObject?, timeoutMs: Long): JsonObject =
-        withTimeout(timeoutMs) { request.request(method, path, profile(), emptyList(), body) }
+    private suspend fun call(method: String, path: String, body: JsonObject?, timeoutMs: Long, profile: String = this.profile()): JsonObject =
+        withTimeout(timeoutMs) { request.request(method, path, profile, emptyList(), body) }
 
     companion object {
         const val STATUS_PATH = "/api/plugins/conduit_push/gemini-live/status"

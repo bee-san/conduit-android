@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import app.conduit.android.calls.AnsweredCall
 import app.conduit.android.data.AppStrings
 import app.conduit.android.data.ChatIds
 import app.conduit.android.data.OutboxStorage
@@ -24,6 +25,7 @@ import app.conduit.android.voice.VoiceMode
 import app.conduit.android.voice.VoicePrefs
 import app.conduit.android.voice.VoiceState
 import app.conduit.android.voice.history.VoiceCallStore
+import app.conduit.android.voice.live.DirectLiveProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import org.junit.After
@@ -47,7 +49,10 @@ class LiveCallBarUiTest {
 
     private val voice = FakeVoiceCall()
     private val calls = LiveCalls(object : LiveCallHost {
-        override val prefs = VoicePrefs(RuntimeEnvironment.getApplication()).apply { voiceMode = VoiceMode.GeminiLive }
+        override val prefs = VoicePrefs(RuntimeEnvironment.getApplication()).apply {
+            voiceMode = VoiceMode.GeminiLive
+            setLiveConsent(DirectLiveProvider.Gemini, granted = true)
+        }
         override val store = VoiceCallStore(
             storage = object : OutboxStorage {
                 override fun get(key: String): String? = null
@@ -58,7 +63,7 @@ class LiveCallBarUiTest {
         )
         override val saveScope = CoroutineScope(Dispatchers.Unconfined)
         override fun dashboard(): String? = null
-        override fun createCall(viewModel: ChatViewModel, earlier: suspend () -> String) = voice
+        override fun createCall(viewModel: ChatViewModel, answered: AnsweredCall?, earlier: suspend () -> String) = voice
         override fun holdAudio(held: Boolean) = Unit
         override fun runInBackground(running: Boolean) = Unit
     })

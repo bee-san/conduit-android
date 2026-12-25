@@ -85,12 +85,12 @@ data class ConnectLink(
                     value = part.substring(eq + 1)
                 }
                 val decodedKey = try {
-                    URLDecoder.decode(key, StandardCharsets.UTF_8)
+                    URLDecoder.decode(key, "UTF-8")
                 } catch (e: Exception) {
                     key
                 }
                 val decodedValue = try {
-                    URLDecoder.decode(value, StandardCharsets.UTF_8)
+                    URLDecoder.decode(value, "UTF-8")
                 } catch (e: Exception) {
                     value
                 }

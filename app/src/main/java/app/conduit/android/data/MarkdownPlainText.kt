@@ -4,14 +4,16 @@ package app.conduit.android.data
  * Renders Markdown source to plain text without Android or voice dependencies.
  *
  * Fenced code blocks (` ``` `, 4+ backticks, `~~~`) are preserved verbatim without
- * stripping indentation or syntax. Outside code fences, headings, blockquotes,
- * list bullets, and inline emphasis are stripped, while link handling differs:
+ * stripping indentation or syntax; one inside a quote loses only that quote's marks.
+ * Outside code fences, headings, blockquotes, list bullets, and inline emphasis are
+ * stripped, while link handling differs:
  * - [forSpeech] drops link URLs (`[label](url)` -> `label`) for TTS.
  * - [forCopy] keeps link URLs (`[label](url)` -> `label (url)`, deduplicating `[url](url)`).
  */
 object MarkdownPlainText {
     private val openFence = Regex("""^[ \t]{0,3}(`{3,}|~{3,})([^\n]*)$""")
-    private val quote = Regex("""(?m)^(?:[ \t]{0,3}>[ \t]?)+""")
+    private val quoteMark = Regex("""[ \t]{0,3}>[ \t]?""")
+    private val quote = Regex("""(?m)^(?:$quoteMark)+""")
     private val heading = Regex("""(?m)^[ \t]{0,3}#{1,6}[ \t]+""")
     private val bullet = Regex("""(?m)^[ \t]*[-*+][ \t]+""")
     private val emphasis = Regex("""(\*\*|__|\*|~~|`)""")
@@ -33,6 +35,7 @@ object MarkdownPlainText {
         val prose = ArrayList<String>()
         var fenceChar = '\u0000'
         var fenceLen = 0
+        var fenceQuotes = 0
 
         fun flushProse() {
             if (prose.isEmpty()) return
@@ -40,7 +43,13 @@ object MarkdownPlainText {
             prose.clear()
         }
 
-        for (line in lines) {
+        for (source in lines) {
+            var line = source
+            if (fenceLen > 0) {
+                val code = withoutQuoteMarks(source, fenceQuotes)
+                // The quote ended, and the code in it with it.
+                if (code == null) fenceLen = 0 else line = code
+            }
             if (fenceLen > 0) {
                 val trimmed = line.trimStart(' ', '\t')
                 val indent = line.length - trimmed.length
@@ -53,13 +62,15 @@ object MarkdownPlainText {
                     out += line
                 }
             } else {
-                val match = openFence.matchEntire(line)
+                val marks = quote.find(line)?.value.orEmpty()
+                val match = openFence.matchEntire(line.substring(marks.length))
                 val marker = match?.groupValues?.get(1)
                 val info = match?.groupValues?.get(2).orEmpty()
                 if (marker != null && (marker[0] != '`' || '`' !in info)) {
                     flushProse()
                     fenceChar = marker[0]
                     fenceLen = marker.length
+                    fenceQuotes = marks.count { it == '>' }
                 } else {
                     prose += line
                 }
@@ -71,6 +82,13 @@ object MarkdownPlainText {
         if (first < 0) return ""
         val last = out.indexOfLast { it.isNotBlank() }
         return out.subList(first, last + 1).joinToString("\n").replace(blankRuns, "\n\n")
+    }
+
+    /** [line] without its first [count] quote marks; null when it has fewer. */
+    private fun withoutQuoteMarks(line: String, count: Int): String? {
+        var start = 0
+        repeat(count) { start = quoteMark.matchAt(line, start)?.range?.last?.plus(1) ?: return null }
+        return line.substring(start)
     }
 
     private fun stripProse(text: String, keepLinkUrls: Boolean): String {

@@ -105,7 +105,7 @@ import app.conduit.android.computer.ComputerLink
 import app.conduit.android.computer.ComputerLinkBus
 import app.conduit.android.data.tr
 import app.conduit.android.data.trf
-import app.conduit.android.net.CustomHeaderStore
+import app.conduit.android.net.CustomHeaderPolicy
 import app.conduit.android.ui.theme.AccentButtonStyle
 import app.conduit.android.ui.theme.ConduitAccentButton
 import app.conduit.android.ui.theme.ConduitBackdrop
@@ -463,7 +463,7 @@ fun SignInScreen(
                                     SettingsBadgeRow(
                                         title = tr("Extra headers"),
                                         icon = Icons.AutoMirrored.Rounded.ListAlt,
-                                        trailingValue = CustomHeaderStore.shared.sendable(state.url).size
+                                        trailingValue = CustomHeaderPolicy.sendable(savedExtraHeaders(state.url).orEmpty()).size
                                             .takeIf { it > 0 }?.toString(),
                                         enabled = state.url.isNotBlank(),
                                         onClick = { showExtraHeaders = true },

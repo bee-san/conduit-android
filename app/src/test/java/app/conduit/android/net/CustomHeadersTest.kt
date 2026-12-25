@@ -13,8 +13,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
+import kotlin.concurrent.thread
 
 /** Extra proxy headers: what may be sent, to which server, and what is kept (iOS `CustomHeadersTests`). */
 class CustomHeadersTest {
@@ -112,6 +118,37 @@ class CustomHeadersTest {
         reopened.setHeaders("https://hermes.example", emptyList())
 
         assertEquals("{\"https://keep.example:443\":[{\"name\":\"X-Keep\",\"value\":\"v\"}]}", storage.read())
+    }
+
+    @Test
+    fun `names are saved without the spaces around them`() {
+        store.setHeaders("https://hermes.example", listOf(h(" X-Key ", " v ")))
+
+        assertEquals(listOf(h("X-Key", " v ")), store.headers("https://hermes.example"))
+    }
+
+    @Test
+    fun `a request waits for a store that is still being opened`() {
+        store.setHeaders("https://hermes.example", listOf(h("X-Key")))
+        val opening = CountDownLatch(1)
+        val opened = CountDownLatch(1)
+        val slow = CustomHeaderStore {
+            opening.countDown()
+            opened.await(5, TimeUnit.SECONDS)
+            storage
+        }
+        val loader = thread { slow.load() }
+        assertTrue(opening.await(5, TimeUnit.SECONDS))
+        assertNull(slow.saved.value)
+
+        val request = FutureTask { slow.applying(Request.Builder().url("https://hermes.example/").build()) }
+        val sender = thread { request.run() }
+        assertThrows(TimeoutException::class.java) { request.get(200, TimeUnit.MILLISECONDS) }
+        opened.countDown()
+
+        assertEquals("v", request.get(5, TimeUnit.SECONDS).header("X-Key"))
+        loader.join()
+        sender.join()
     }
 
     @Test

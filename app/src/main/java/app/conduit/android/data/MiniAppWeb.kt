@@ -27,6 +27,9 @@ object MiniAppWeb {
 
     /** An installed copy opens offline for this long after Conduit last served it. */
     const val OFFLINE_DAYS = 14
+
+    /** Bump when the worker's own code changes, so installed copies pick up a new cache. */
+    private const val WORKER = 2
     private const val SUFFIX = ".localhost"
     private val HOST = Regex("""^([a-z0-9](?:[a-z0-9-]*[a-z0-9])?)-([0-9a-f]{16})\.localhost(?::(\d+))?$""")
     private val THEME_META = Regex("""<meta\b[^>]*name\s*=\s*["']theme-color["']""", RegexOption.IGNORE_CASE)
@@ -77,10 +80,14 @@ object MiniAppWeb {
         (function(){var q=Promise.resolve();
         function forget(){return caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(function(){return navigator.serviceWorker?navigator.serviceWorker.getRegistration():null;}).then(function(reg){return reg?reg.unregister():null;}).catch(function(){});}
         function call(p){return fetch('/api/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:String(p)})})
-        .then(function(r){if(r.status===410||r.status===423){forget().then(function(){location.reload();});}return r.json().catch(function(){throw new Error('Conduit sent an answer this app can\'t read')});},function(){throw new Error('Open Conduit, then try again')})
+        .then(function(r){if(r.status===401||r.status===410||r.status===423){forget().then(function(){location.reload();});}return r.json().catch(function(){throw new Error('Conduit sent an answer this app can\'t read')});},function(){throw new Error('Open Conduit, then try again')})
         .then(function(j){if(!j.ok)throw new Error(j.text);return j.text;});}
         window.hermes=Object.freeze({ask:function(p){var r=q.then(function(){return call(p);});q=r.catch(function(){});return r;}});
-        if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').catch(function(){});});}
+        if('serviceWorker' in navigator){
+        var had=!!navigator.serviceWorker.controller;
+        navigator.serviceWorker.addEventListener('controllerchange',function(){if(had){had=false;location.reload();}else{had=true;}});
+        window.addEventListener('load',function(){navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'}).catch(function(){});});
+        }
         })();
     """.trimIndent().replace("\n", "")
 
@@ -124,7 +131,7 @@ object MiniAppWeb {
     /** Changes whenever anything the app's files are made from changes, so the service worker updates. */
     fun version(record: MiniAppRecord, fallbackColor: Int): String =
         MessageDigest.getInstance("SHA-256")
-            .digest("${record.spec.html}\n${record.spec.title}\n${record.spec.icon}\n${themeHex(record, fallbackColor)}".toByteArray())
+            .digest("${record.spec.html}\n${record.spec.title}\n${record.spec.icon}\n${themeHex(record, fallbackColor)}\n$WORKER".toByteArray())
             .take(8).joinToString("") { "%02x".format(it) }
 
     /**
@@ -134,9 +141,9 @@ object MiniAppWeb {
      * app's own files are served from cache. Scripts, styles, fonts and
      * images from other sites are fetched fresh and cached as a fallback, so
      * a CDN library still works offline. Other requests (APIs, `hermes.ask`)
-     * pass straight through. When Conduit answers 410 (the app was removed)
-     * or 423 (its dashboard now uses App Lock), the worker deletes its caches
-     * and unregisters.
+     * pass straight through. When Conduit answers 401, 410 (the app was
+     * removed) or 423 (its dashboard now uses App Lock), the worker deletes
+     * its caches and unregisters.
      */
     fun serviceWorker(record: MiniAppRecord, fallbackColor: Int): String {
         val cache = "app-" + version(record, fallbackColor)
@@ -146,42 +153,71 @@ object MiniAppWeb {
             const FILES = ['/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png'];
             const KEEP = ['script', 'style', 'font', 'image'];
             const OFFLINE_DAYS = $OFFLINE_DAYS;
+            const MAX_RUNTIME = 60;
             self.addEventListener('install', e => {
-              e.waitUntil(caches.open(CACHE)
-                .then(c => c.addAll(FILES).then(() => c.put('/__seen', new Response(String(Date.now())))))
-                .then(() => self.skipWaiting()));
+              e.waitUntil((async () => {
+                const c = await caches.open(CACHE);
+                // Each file on its own: a missing icon must not stop the worker installing.
+                const ok = await Promise.all(FILES.map(f =>
+                  c.add(new Request(f, { cache: 'reload' })).then(() => true, () => false)));
+                // Without the page there is nothing to open offline: keep the old worker and its cache.
+                if (!ok[0]) throw new Error('page not cached');
+                await c.put('/__seen', new Response(String(Date.now())));
+                await self.skipWaiting();
+              })());
             });
             self.addEventListener('activate', e => {
-              e.waitUntil(caches.keys()
-                .then(ks => Promise.all(ks.filter(k => k.startsWith('app-') && k !== CACHE).map(k => caches.delete(k))))
-                .then(() => self.clients.claim()));
+              e.waitUntil((async () => {
+                const ks = await caches.keys();
+                await Promise.all(ks.filter(k => k.startsWith('app-') && k !== CACHE).map(k => caches.delete(k)));
+                await self.clients.claim();
+              })());
             });
             async function forget() {
               const ks = await caches.keys();
               await Promise.all(ks.map(k => caches.delete(k)));
-              await self.registration.unregister();
+              await self.registration.unregister().catch(() => {});
+            }
+            // The cached page, while Conduit served it within OFFLINE_DAYS.
+            async function cached() {
+              try {
+                const c = await caches.open(CACHE);
+                const seen = await c.match('/__seen');
+                const at = seen ? Number(await seen.text()) : 0;
+                return Date.now() - at < OFFLINE_DAYS * 86400000 ? await c.match('/') : null;
+              } catch (_) {
+                return null;
+              }
+            }
+            async function offline() {
+              return (await cached()) || new Response('Open Conduit to load this app.', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
             }
             async function page(req) {
               try {
                 const res = await fetch(req, { cache: 'no-store' });
-                if (res.status === 410 || res.status === 423) { await forget(); return res; }
+                if (res.status === 401 || res.status === 410 || res.status === 423) { await forget(); return res; }
                 if (res.ok) {
-                  const c = await caches.open(CACHE);
-                  await c.put('/', res.clone());
-                  await c.put('/__seen', new Response(String(Date.now())));
+                  // A redirected response can't answer a navigation whose redirect mode is manual.
+                  const copy = res.redirected
+                    ? new Response(res.clone().body, { status: res.status, statusText: res.statusText, headers: res.headers })
+                    : res.clone();
+                  try {
+                    const c = await caches.open(CACHE);
+                    await c.put('/', copy);
+                    await c.put('/__seen', new Response(String(Date.now())));
+                  } catch (_) {}
+                  return res;
                 }
+                // Conduit is up but busy or broken: the cached copy beats an error page.
+                if (res.status >= 500) return (await cached()) || res;
                 return res;
               } catch (_) {
                 return offline();
               }
             }
-            // Offline, the cached page opens only if Conduit served it recently, so a copy that
-            // can no longer reach Conduit (App Lock turned on, app removed) stops opening by itself.
-            async function offline() {
-              const seen = await caches.match('/__seen');
-              const at = seen ? Number(await seen.text()) : 0;
-              const hit = Date.now() - at < OFFLINE_DAYS * 86400000 ? await caches.match('/') : null;
-              return hit || new Response('Open Conduit to load this app.', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+            async function trim(c) {
+              const ks = await c.keys();
+              if (ks.length > MAX_RUNTIME) await Promise.all(ks.slice(0, ks.length - MAX_RUNTIME).map(k => c.delete(k)));
             }
             self.addEventListener('fetch', e => {
               const req = e.request;
@@ -190,12 +226,15 @@ object MiniAppWeb {
               if (url.origin === self.location.origin) {
                 if (req.mode === 'navigate') { e.respondWith(page(req)); return; }
                 if (url.pathname.startsWith('/api/')) return;
-                e.respondWith(caches.match(req).then(hit => hit || fetch(req)));
+                e.respondWith(caches.match(req).then(hit => hit || fetch(req)).catch(() => new Response('', { status: 503 })));
                 return;
               }
               if (!KEEP.includes(req.destination)) return;
               e.respondWith(fetch(req).then(res => {
-                if (res.ok || res.type === 'opaque') { const copy = res.clone(); caches.open(RUNTIME).then(c => c.put(req, copy)); }
+                if (res.ok || res.type === 'opaque') {
+                  const copy = res.clone();
+                  caches.open(RUNTIME).then(c => c.put(req, copy).then(() => trim(c))).catch(() => {});
+                }
                 return res;
               }).catch(() => caches.match(req).then(hit => hit || Response.error())));
             });

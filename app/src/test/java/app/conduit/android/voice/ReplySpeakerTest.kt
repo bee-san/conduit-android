@@ -73,6 +73,27 @@ class ReplySpeakerTest {
         }
     }
 
+    @Test fun `pausing before one-shot audio is ready keeps it quiet until resumed`() {
+        lateinit var shadow: ShadowMediaPlayer
+        ShadowMediaPlayer.setMediaInfoProvider { ShadowMediaPlayer.MediaInfo(10_000, 100) }
+        ShadowMediaPlayer.setCreateListener { _, s -> shadow = s }
+        val speaker = ReplySpeaker(RuntimeEnvironment.getApplication()) {
+            object : VoiceBackend {
+                override suspend fun transcribe(dataUrl: String) = ""
+                override suspend fun speak(text: String) = byteArrayOf(1, 2, 3, 4)
+            }
+        }
+        try {
+            speaker.speak("Hello.", VoiceSpeechOutput.Hermes, rate = 1.5f) {}
+            speaker.pause(); ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
+            assertFalse(shadow.isReallyPlaying)
+            speaker.resume(); assertTrue(shadow.isReallyPlaying)
+        } finally {
+            speaker.shutdown()
+            ShadowMediaPlayer.resetStaticState()
+        }
+    }
+
     @Test fun `streaming filters media tags and actions instead of speaking them`() {
         val app = RuntimeEnvironment.getApplication()
         lateinit var shadow: ShadowMediaPlayer
@@ -350,6 +371,79 @@ class ReplySpeakerTest {
             assertEquals(0f, speaker.outputLevel)
         } finally {
             speaker.shutdown()
+        }
+    }
+
+    @Test fun `transferCallbacks hands active playback to a new owner without stopping it`() {
+        val app = RuntimeEnvironment.getApplication()
+        var oldStarted = 0; var newStarted = 0; var oldOutcome: Outcome? = null; var newOutcome: Outcome? = null; var cancelled = false
+        lateinit var shadow: ShadowMediaPlayer
+        ShadowMediaPlayer.setMediaInfoProvider { ShadowMediaPlayer.MediaInfo(10_000, 100) }
+        ShadowMediaPlayer.setCreateListener { _, s -> shadow = s }
+        val speaker = ReplySpeaker(app) {
+            object : VoiceBackend {
+                override suspend fun transcribe(dataUrl: String) = ""
+                override suspend fun speak(text: String) = byteArrayOf(1, 2, 3, 4)
+                override suspend fun openSpeechStream(
+                    output: VoiceSpeechOutput, fallsBackToOnDevice: Boolean, onStart: (Int) -> Unit,
+                    onPcm16: (ByteArray, Int) -> Unit, onEncodedAudio: suspend (ByteArray) -> Unit,
+                    openOnDevice: () -> VoiceSpeechStream, hasStartedPlayback: (() -> Boolean)?, onDiscardPendingAudio: () -> Boolean,
+                ) = object : VoiceSpeechStream {
+                    override suspend fun append(text: String) {}
+                    override suspend fun finish(): Boolean { onEncodedAudio(byteArrayOf(1, 2, 3, 4)); return false }
+                    override fun cancel() { cancelled = true }
+                }
+            }
+        }
+        try {
+            assertEquals(null, speaker.transferCallbacks(onStart = { newStarted++ }, onEnd = { newOutcome = it }))
+            speaker.speak("Keep talking.", VoiceSpeechOutput.Hermes, rate = 1f, onStart = { oldStarted++ }, onEnd = { oldOutcome = it })
+            shadow.invokePreparedListener()
+            assertEquals(true, speaker.transferCallbacks(onStart = { newStarted++ }, onEnd = { newOutcome = it }))
+            assertTrue(speaker.isSpeaking); assertFalse(cancelled)
+            shadow.invokeCompletionListener()
+            assertEquals(1, oldStarted); assertEquals(null, oldOutcome); assertEquals(0, newStarted)
+            assertEquals(Outcome.Finished, newOutcome); assertFalse(speaker.isSpeaking)
+        } finally {
+            speaker.shutdown()
+            ShadowMediaPlayer.resetStaticState()
+        }
+    }
+
+    @Test fun `pausing or resuming while encoded audio loads waits for the player to be ready`() {
+        lateinit var player: android.media.MediaPlayer
+        lateinit var shadow: ShadowMediaPlayer
+        ShadowMediaPlayer.setMediaInfoProvider { ShadowMediaPlayer.MediaInfo(10_000, -1) } // Ready only when told.
+        ShadowMediaPlayer.setCreateListener { mp, s -> player = mp; shadow = s; s.setInvalidStateBehavior(ShadowMediaPlayer.InvalidStateBehavior.EMULATE) }
+        val speaker = ReplySpeaker(RuntimeEnvironment.getApplication()) {
+            object : VoiceBackend {
+                override suspend fun transcribe(dataUrl: String) = ""
+                override suspend fun speak(text: String) = byteArrayOf(1, 2, 3, 4)
+                override suspend fun openSpeechStream(
+                    output: VoiceSpeechOutput, fallsBackToOnDevice: Boolean, onStart: (Int) -> Unit,
+                    onPcm16: (ByteArray, Int) -> Unit, onEncodedAudio: suspend (ByteArray) -> Unit,
+                    openOnDevice: () -> VoiceSpeechStream, hasStartedPlayback: (() -> Boolean)?, onDiscardPendingAudio: () -> Boolean,
+                ) = object : VoiceSpeechStream {
+                    override suspend fun append(text: String) {}
+                    override suspend fun finish(): Boolean { onEncodedAudio(byteArrayOf(1, 2, 3, 4)); return false }
+                    override fun cancel() {}
+                }
+            }
+        }
+        fun idle() = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        try {
+            var started = 0; var outcome: Outcome? = null
+            speaker.speak("Hold on.", VoiceSpeechOutput.Hermes, rate = 1f, onStart = { started++ }, onEnd = { outcome = it }); idle()
+            speaker.pause(); speaker.resume(); speaker.pause(); idle()
+            assertEquals(null, outcome); assertTrue(speaker.isSpeaking); assertEquals(0, started)
+
+            shadow.setState(ShadowMediaPlayer.State.PREPARED); shadow.invokePreparedListener(); idle()
+            assertFalse(player.isPlaying); assertEquals(0, started)
+            speaker.resume(); idle()
+            assertTrue(player.isPlaying); assertEquals(1, started); assertEquals(null, outcome)
+        } finally {
+            speaker.shutdown()
+            ShadowMediaPlayer.resetStaticState()
         }
     }
 }

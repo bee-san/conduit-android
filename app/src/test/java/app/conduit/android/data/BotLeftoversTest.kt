@@ -89,6 +89,16 @@ class BotLeftoversTest {
     }
 
     @Test
+    fun `a device that synced with no order sends its first one over the host's`() = runBlocking {
+        val host = Host(listOf("b", "a"))
+        val r = sync(host).sync(listOf("a", "b"), lastSynced = "")
+        assertTrue(r.uploaded)
+        assertNull(r.adopt)
+        assertEquals(listOf("a", "b"), host.order)
+        assertEquals(listOf("b", "a"), sync(Host(listOf("b", "a"))).sync(emptyList(), lastSynced = "").adopt)
+    }
+
+    @Test
     fun `an answer that is not the plugin's is read as no order and adopts nothing`() {
         assertNull(BotOrderSync.hostOrder(obj("""{"detail":"nope"}""")))
     }

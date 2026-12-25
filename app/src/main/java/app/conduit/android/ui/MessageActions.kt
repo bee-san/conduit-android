@@ -432,7 +432,7 @@ internal fun ReadAloudButton(face: ReadAloudFace, onClick: () -> Unit) {
 }
 
 @Composable
-private fun SmallActionButton(
+internal fun SmallActionButton(
     contentDescription: String,
     icon: ImageVector,
     onClick: () -> Unit,
