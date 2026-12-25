@@ -212,6 +212,14 @@ class InlineMarkdownParserTest {
         }
     }
 
+    /** Hermes gives this one when it may not change settings; other pages have no route from a chat. */
+    @Test
+    fun voiceSettingsIsTheOnlySettingsLink() {
+        val voice = "conduit://settings/voice"
+        assertEquals(listOf(voice), urls(InlineMarkdownParser.parse("[Voice settings]($voice)", darkPalette)))
+        assertEquals(emptyList<String>(), urls(InlineMarkdownParser.parse("[Open](conduit://settings/calls)", darkPalette)))
+    }
+
     @Test
     fun desktopSessionRefAfterASessionLinkIsHidden() {
         val s = InlineMarkdownParser.parse(

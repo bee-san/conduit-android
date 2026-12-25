@@ -125,6 +125,16 @@ class WorkspaceTextCache(
         pathFile(profile, path)?.delete()
     }
 
+    /** Forgets every cached preview in [folder], at any depth. */
+    @Synchronized
+    fun removeUnder(profile: String, folder: String) {
+        root?.listFiles { f -> f.isFile && f.name.endsWith(".json") }?.forEach { file ->
+            val copy = runCatching { Json.parseToJsonElement(file.readText()) as? JsonObject }.getOrNull()
+            val path = copy?.string("path") ?: return@forEach
+            if (copy.string("profile") == profile && WorkspacePaths.isIn(path, folder)) file.delete()
+        }
+    }
+
     private fun isStale(cached: Cached, entrySize: Long?, entryModified: Double?): Boolean {
         if (entrySize != null) {
             val recorded = cached.entrySize ?: cached.preview.byteSize

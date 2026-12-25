@@ -26,6 +26,7 @@ class MiniAppHttpTest {
     private var saved: MiniAppRecord? = record
     private var insideOnly = false
     private val asked = mutableListOf<String>()
+    private var whileAsking: () -> Unit = {}
     private lateinit var server: MiniAppHttp
     private var port = 0
 
@@ -39,7 +40,7 @@ class MiniAppHttpTest {
             fallbackColor = { 0xFF336699.toInt() },
             icon = { _, size, maskable -> "png:$size:$maskable".toByteArray() },
             insideOnly = { insideOnly },
-            ask = { _, prompt -> asked += prompt; true to "reply to $prompt" },
+            ask = { _, prompt -> asked += prompt; whileAsking(); true to "reply to $prompt" },
         )
         server = MiniAppHttp(port, routes::handle)
         assertTrue(server.start())
@@ -157,17 +158,7 @@ class MiniAppHttpTest {
     @Test
     fun appLockTurnedOnDuringAnAskRetiresTheCopy() {
         // The route admitted the ask, then App Lock was turned on while the agent was answering.
-        val routes = MiniAppRoutes(
-            port = port,
-            lookup = { id -> saved?.takeIf { it.id == id } },
-            fallbackColor = { 0xFF336699.toInt() },
-            icon = { _, size, maskable -> "png:$size:$maskable".toByteArray() },
-            insideOnly = { insideOnly },
-            ask = { _, prompt -> insideOnly = true; true to "reply to $prompt" },
-        )
-        server.stop()
-        server = MiniAppHttp(port, routes::handle)
-        assertTrue(server.start())
+        whileAsking = { insideOnly = true }
         val api = ask("hello")
         assertEquals(423, api.status)
         assertEquals("false", Json.parseToJsonElement(api.body).jsonObject["ok"]!!.jsonPrimitive.content)

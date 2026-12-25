@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import app.conduit.android.data.AppStrings
 import app.conduit.android.data.BotLastReply
@@ -45,7 +46,7 @@ class BotsPreviewUiTest {
 
     @Test fun `one bot's last reply card`() {
         show("atlas")
-        compose.onNodeWithText("Last reply", useUnmergedTree = true).assertExists()
+        compose.onNodeWithContentDescription("Last reply: atlas's own words", useUnmergedTree = true).assertExists()
         // Not the roster's preview, which is the chat's newest message whoever wrote it.
         compose.onNodeWithText("atlas's own words", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("atlas ran conduit_pulse_add twice", useUnmergedTree = true).assertDoesNotExist()

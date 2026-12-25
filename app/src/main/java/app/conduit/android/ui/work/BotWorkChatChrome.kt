@@ -119,12 +119,16 @@ object BotWorkChatChromeLogic {
         return chips.filter { it.needsYou } + chips.filter { !it.needsYou }
     }
 
-    /** Up to 3 active work items for [BotsHomeWorkSection], `needsYou` first. */
-    fun botsHomeWorkPreview(snapshot: BotWorkSnapshot?): List<BotWorkItem> {
+    /** Active work items for [BotsHomeWorkSection], `needsYou` first. */
+    fun botsHomeWork(snapshot: BotWorkSnapshot?): List<BotWorkItem> {
         if (snapshot == null || !snapshot.isOn) return emptyList()
         val open = snapshot.items.filter { it.isActive }
-        return (open.filter { it.needsYou } + open.filter { !it.needsYou }).take(BOTS_HOME_PREVIEW_LIMIT)
+        return open.filter { it.needsYou } + open.filter { !it.needsYou }
     }
+
+    /** The up to 3 of [botsHomeWork] that get a row. */
+    fun botsHomeWorkPreview(snapshot: BotWorkSnapshot?): List<BotWorkItem> =
+        botsHomeWork(snapshot).take(BOTS_HOME_PREVIEW_LIMIT)
 
     /** Single-line live status summary rendered by [WorkStartStatusLine]. */
     fun workStartStatusText(item: BotWorkItem): String {
@@ -794,6 +798,7 @@ fun ChatDeckWorkRow(
 /**
  * Solo-bot layout section on Bots Home: up to 3 active work items (`needsYou` first) inside a
  * card with `"Work"` header and `"Show All"` button (matches iOS `BotsHomeWorkSection`).
+ * Where it [folds], it starts folded into one line that counts the work and names the first.
  */
 @Composable
 fun BotsHomeWorkSection(
@@ -803,16 +808,18 @@ fun BotsHomeWorkSection(
     onOpenOverview: () -> Unit,
     modifier: Modifier = Modifier,
     moving: Boolean = true,
+    folds: Boolean = false,
 ) {
     val state by workStore.state.collectAsStateWithLifecycle()
     val snapshot = state.snapshot(profile)
-    val items = remember(snapshot) { BotWorkChatChromeLogic.botsHomeWorkPreview(snapshot) }
+    val items = remember(snapshot) { BotWorkChatChromeLogic.botsHomeWork(snapshot) }
     val resolvedBotName = snapshot?.botName?.takeIf { it.isNotBlank() } ?: botName
     BotsHomeWorkSection(
         botName = resolvedBotName,
         items = items,
         onOpenOverview = onOpenOverview,
         moving = moving,
+        folds = folds,
         modifier = modifier,
     )
 }
@@ -824,23 +831,31 @@ fun BotsHomeWorkSection(
     onOpenOverview: () -> Unit,
     modifier: Modifier = Modifier,
     moving: Boolean = true,
+    folds: Boolean = false,
     nowSeconds: Double = System.currentTimeMillis() / 1000.0,
 ) {
     if (items.isEmpty()) return
     val view = LocalView.current
+    var open by rememberSaveable { mutableStateOf(false) }
+    val folded = folds && !open
 
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        BotsHomeSectionHeader(tr("Work (workstreams)", fallback = "Work"), onShowAll = onOpenOverview)
+        if (folds) {
+            BotsHomeWorkFoldHeader(items, folded, onToggle = { open = !open }, onShowAll = onOpenOverview)
+        } else {
+            BotsHomeSectionHeader(tr("Work (workstreams)", fallback = "Work"), onShowAll = onOpenOverview)
+        }
+        if (folded) return@Column
 
         ConduitSettingsCard(
             cornerRadius = 18.dp,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                items.forEachIndexed { index, item ->
+                items.take(BotWorkChatChromeLogic.BOTS_HOME_PREVIEW_LIMIT).forEachIndexed { index, item ->
                     if (index > 0) {
                         ConduitHairlineDivider(insetStart = 56.dp, insetEnd = 0.dp)
                     }
@@ -897,10 +912,58 @@ fun BotsHomeWorkSection(
     }
 }
 
+/** The Work section's title where it folds: "Work · 3 active", over "Comparing flights and 2 more" while folded. */
+@Composable
+private fun BotsHomeWorkFoldHeader(items: List<BotWorkItem>, folded: Boolean, onToggle: () -> Unit, onShowAll: () -> Unit) {
+    val view = LocalView.current
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 48.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(role = Role.Button) {
+                    Haptics.tap(view)
+                    onToggle()
+                }
+                .semantics {
+                    heading()
+                    stateDescription = if (folded) tr("Collapsed") else tr("Expanded")
+                },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                imageVector = if (folded) Icons.AutoMirrored.Rounded.KeyboardArrowRight else Icons.Rounded.KeyboardArrowDown,
+                contentDescription = null,
+                tint = ConduitColors.TextSecondary,
+                modifier = Modifier.size(16.dp),
+            )
+            Column {
+                Text(
+                    text = "${tr("Work (workstreams)", fallback = "Work")} · ${trf("%s active", items.size)}",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = ConduitColors.TextSecondary,
+                )
+                if (folded) {
+                    val first = items.first().shownTitle
+                    Text(
+                        text = if (items.size == 1) first else trf("%s and %s more", first, items.size - 1),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ConduitColors.TextPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        if (!folded) BotsHomeShowAll(onShowAll)
+    }
+}
+
 /** A section's title on a lone bot's page, with "Show All" beside it. */
 @Composable
 internal fun BotsHomeSectionHeader(title: String, onShowAll: () -> Unit) {
-    val view = LocalView.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -912,24 +975,30 @@ internal fun BotsHomeSectionHeader(title: String, onShowAll: () -> Unit) {
             modifier = Modifier.semantics { heading() },
         )
         Spacer(Modifier.weight(1f))
-        Box(
-            modifier = Modifier
-                .defaultMinSize(minHeight = 44.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .clickable(role = Role.Button) {
-                    Haptics.tap(view)
-                    onShowAll()
-                }
-                .padding(horizontal = 4.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = tr("Show All"),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = ConduitColors.Accent,
-            )
-        }
+        BotsHomeShowAll(onShowAll)
+    }
+}
+
+@Composable
+private fun BotsHomeShowAll(onShowAll: () -> Unit) {
+    val view = LocalView.current
+    Box(
+        modifier = Modifier
+            .defaultMinSize(minHeight = 44.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(role = Role.Button) {
+                Haptics.tap(view)
+                onShowAll()
+            }
+            .padding(horizontal = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = tr("Show All"),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = ConduitColors.Accent,
+        )
     }
 }
 

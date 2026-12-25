@@ -1073,6 +1073,7 @@ private fun AssistantMessage(
                         allowMiniApps = true,
                         allowFileCards = true,
                         miniAppProfile = agentProfileName,
+                        cutOff = proseForDisplay.substring(shownReply.length).removePrefix("\n"),
                     )
                     if (collapses) {
                         TextButton(onClick = { replyExpanded = !replyExpanded }) {

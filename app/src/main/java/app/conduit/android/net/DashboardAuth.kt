@@ -37,6 +37,9 @@ sealed class AuthError : Exception {
     /** Wrong username/password (HTTP 401/403 on login). */
     object BadCredentials : AuthError("Bad credentials")
 
+    /** 401/403 on a request that carries no sign-in: a proxy, firewall or access list refused it. */
+    object AccessDenied : AuthError("Access denied")
+
     /** Too many attempts (HTTP 429). */
     object RateLimited : AuthError(tr("Rate limited"))
 
@@ -250,7 +253,7 @@ class DashboardAuth(
         val response = call(Request.Builder().url(url).get().build())
         response.use {
             if (it.code == HTTP_SERVICE_UNAVAILABLE) return@withContext null
-            if (!it.isSuccessful) throw errorFor(it.code)
+            if (!it.isSuccessful) throw discoveryErrorFor(it.code)
             val providers = parseProviders(it.body?.string().orEmpty())
                 ?: throw AuthError.NotHermes
             providers.firstOrNull { p ->
@@ -372,6 +375,7 @@ class DashboardAuth(
             if (e.isRedirectStatus()) return DashboardSignInDecision.InteractiveRequired
             false
         } catch (e: AuthError) {
+            if (e is AuthError.AccessDenied) throw e
             false
         }
         if (!offered) throw AuthError.NoSignInMethod
@@ -417,7 +421,7 @@ class DashboardAuth(
                 return ProvidersAnswer.InteractiveRequired
             }
             if (it.code == HTTP_SERVICE_UNAVAILABLE) return ProvidersAnswer.Unavailable
-            if (!it.isSuccessful) throw errorFor(it.code)
+            if (!it.isSuccessful) throw discoveryErrorFor(it.code)
             val wasRedirected = it.request.url != endpoint
             val element = try {
                 Json.parseToJsonElement(it.body?.string().orEmpty())
@@ -665,7 +669,7 @@ class DashboardAuth(
     private suspend fun executeJson(request: Request): String {
         val response = call(request)
         response.use {
-            if (!it.isSuccessful) throw errorFor(it.code)
+            if (!it.isSuccessful) throw discoveryErrorFor(it.code)
             return (it.body?.string().orEmpty())
         }
     }
@@ -675,6 +679,10 @@ class DashboardAuth(
         HTTP_TOO_MANY_REQUESTS -> AuthError.RateLimited
         else -> AuthError.Server(code)
     }
+
+    /** Looking the dashboard up sends no sign-in, so a refusal there isn't about one (iOS `providerDiscovery`). */
+    private fun discoveryErrorFor(code: Int): AuthError =
+        if (code == HTTP_UNAUTHORIZED || code == HTTP_FORBIDDEN) AuthError.AccessDenied else errorFor(code)
 
     private fun collectCookies(response: Response): List<Cookie> {
         val url = response.request.url

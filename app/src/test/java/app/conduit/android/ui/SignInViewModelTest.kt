@@ -125,6 +125,14 @@ class SignInViewModelTest {
     }
 
     @Test
+    fun `AccessDenied says the server refused this device`() {
+        assertTrue(
+            SignInViewModel.messageFor(AuthError.AccessDenied)
+                .startsWith("Conduit reached the server, but it refused this device."),
+        )
+    }
+
+    @Test
     fun `RateLimited maps to too many attempts`() {
         assertEquals("Too many attempts. Try again shortly.", SignInViewModel.messageFor(AuthError.RateLimited))
     }

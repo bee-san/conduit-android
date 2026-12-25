@@ -139,6 +139,8 @@ fun ArtifactsScreen(
     onOpenFolder: (String?) -> Unit,
     /** Read one chat's artifacts ([sessionIds]); false reads the profile's every chat. */
     chatScoped: Boolean = true,
+    /** False as a tab, where there is no page to go back to. */
+    showBackButton: Boolean = true,
 ) {
     val api = remember(connection) { connection.artifactsApi() }
     val workspace = remember(connection) { connection.workspaceApi() }
@@ -331,7 +333,7 @@ fun ArtifactsScreen(
         Column(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
             ConduitTopBar(
                 title = tr("Artifacts"),
-                onBack = onBack,
+                onBack = onBack.takeIf { showBackButton },
                 actions = {
                     ConduitControlCapsule {
                         ConduitCapsuleIconButton(

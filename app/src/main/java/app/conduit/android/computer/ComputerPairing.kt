@@ -2,6 +2,7 @@ package app.conduit.android.computer
 
 import app.conduit.android.data.SavedDashboardEntry
 import app.conduit.android.net.AuthMode
+import app.conduit.android.net.CustomHeaderStore
 import app.conduit.android.net.DashboardUrl
 import app.conduit.android.push.NotificationE2E
 import com.google.crypto.tink.subtle.AesGcmJce
@@ -86,7 +87,7 @@ data class ComputerHost(
     val password: String? = null,
     val token: String? = null,
     val name: String? = null,
-    /** What a proxy in front of the dashboard asks for: its Cloudflare Access service token. */
+    /** What a proxy in front of the dashboard asks for: its Cloudflare Access service token and its extra headers. */
     val headers: Map<String, String>? = null,
 ) {
     /**
@@ -199,12 +200,18 @@ object ComputerPairing {
             ComputerPairingChoice(dashboard.id, dashboard.displayName, dashboard.id == activeId, host?.copy(headers = proxyHeaders(dashboard)))
         }
 
-    /** The dashboard's Cloudflare Access service token, sent over https only, as the phone itself does. */
+    /**
+     * What the computer needs to get past the dashboard's proxy, over https only, as the phone itself sends it: its
+     * extra headers and its Cloudflare Access service token, which wins over an extra header of the same name.
+     */
     private fun proxyHeaders(dashboard: SavedDashboardEntry): Map<String, String>? {
+        if (!dashboard.baseUrl.startsWith("https://")) return null
         val id = dashboard.cfClientId.trim()
         val secret = dashboard.cfClientSecret.trim()
-        if (id.isEmpty() || secret.isEmpty() || !dashboard.baseUrl.startsWith("https://")) return null
-        return mapOf(CF_ID to id, CF_SECRET to secret)
+        val access = if (id.isEmpty() || secret.isEmpty()) emptyMap() else mapOf(CF_ID to id, CF_SECRET to secret)
+        val extra = CustomHeaderStore.shared.sendable(dashboard.baseUrl)
+            .filter { header -> access.keys.none { it.equals(header.name, ignoreCase = true) } }
+        return (extra.associate { it.name to it.value } + access).ifEmpty { null }
     }
 
     /** The Cloudflare Access Client ID and secret a computer sent with [host]; null without both, or without https. */

@@ -33,6 +33,7 @@ enum class VoiceCallEngine(val wire: String) {
             VoiceMode.Classic -> null
             VoiceMode.GeminiLive -> GeminiLive
             VoiceMode.QwenLive -> QwenLive
+            VoiceMode.GptLive -> GptLive
             VoiceMode.GrokLive -> GrokLive
             VoiceMode.LocalLive -> LocalLive
         }
@@ -101,12 +102,14 @@ class VoiceHistoryApi(private val request: DashboardRequest) {
     /**
      * Saves the turns in order, in parts the plugin takes: the first makes
      * the row (or the chat's call) and the rest append to it. Retried, the
-     * plugin skips the turns it has.
+     * plugin skips the turns it has. Null when [goesOn] stopped it before the
+     * last part: the call isn't saved yet.
      */
-    suspend fun save(save: VoiceTranscriptSave, profile: String): VoiceSaveResult {
+    suspend fun save(save: VoiceTranscriptSave, profile: String, goesOn: () -> Boolean = { true }): VoiceSaveResult? {
         var part = save
         var result = VoiceSaveResult(save.sessionId, null)
         for (turns in parts(save.turns)) {
+            if (!goesOn()) return null
             result = saveOnce(part.copy(turns = turns), profile)
             result.sessionId?.let { part = part.copy(sessionId = it, title = null) }
         }

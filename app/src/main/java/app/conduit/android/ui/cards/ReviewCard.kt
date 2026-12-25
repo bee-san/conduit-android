@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.conduit.android.data.HtmlPreviewDocument
+import app.conduit.android.data.PageStore
 import app.conduit.android.data.PagesApi
 import app.conduit.android.proto.CardReview
 import app.conduit.android.ui.noAutofill
@@ -76,6 +77,7 @@ import app.conduit.android.proto.ReviewCard
 import app.conduit.android.proto.ReviewRounds
 import app.conduit.android.proto.ReviewCards
 import app.conduit.android.ui.ConduitIcons
+import app.conduit.android.ui.LocalPageStores
 import app.conduit.android.ui.LocalPages
 import app.conduit.android.ui.WebRender
 import app.conduit.android.ui.css
@@ -1532,8 +1534,15 @@ internal fun reviewMarkColor(kind: CardReviewMarkKind): Color = when (kind) {
     CardReviewMarkKind.Skip -> ConduitColors.TextSecondary
 }
 
-/** Keeps [LocalCardActions] and [LocalPages] set around the cards of one chat. */
+/** Keeps [LocalCardActions], [LocalPages] and [LocalPageStores] set around the cards of one chat. */
 @Composable
-internal fun ProvideCardActions(actions: CardActions?, pages: PagesApi? = null, content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalCardActions provides actions, LocalPages provides pages) { content() }
+internal fun ProvideCardActions(
+    actions: CardActions?,
+    pages: PagesApi? = null,
+    pageStores: (suspend () -> List<PageStore>)? = null,
+    content: @Composable () -> Unit,
+) {
+    CompositionLocalProvider(
+        LocalCardActions provides actions, LocalPages provides pages, LocalPageStores provides pageStores, content = content,
+    )
 }

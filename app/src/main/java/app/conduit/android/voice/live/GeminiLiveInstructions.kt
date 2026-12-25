@@ -95,12 +95,15 @@ When the user says goodbye to you, or asks to end, hang up or close the call, sa
             "[Background only. The user just took a photo and added it to the chat this call is attached to. You can't see it, but Hermes can. When the user asks about it, send their question to the chat with ask_thread as they asked it, and the photo goes with it. Don't guess what the photo shows, and don't respond to this note now.]"
     }
 
+    /** Quiet mid-call note when the model was sent the photo itself (iOS `photoSeenPrompt`). */
+    const val PHOTO_SEEN_NOTICE = "[Background only. The user just took a photo and showed it to you; it's also in the chat this call is attached to. Answer what they ask about it from what you see. When they want work done on it, send their request to the chat with ask_thread as they asked it, and the photo goes with it. Don't respond to this note now.]"
+
     /** Quiet mid-call note when the waiting picture is discarded before being sent. */
     fun pictureRemovedNotice(kind: SharedPictureKind): String = when (kind) {
         SharedPictureKind.SCREENSHOT ->
             "[Background only. The user removed the screenshot they shared: the chat's next turn won't carry one. Don't respond to this note now.]"
         SharedPictureKind.PHOTO ->
-            "[Background only. The user removed the photo they added: the chat's next turn won't carry one. Don't respond to this note now.]"
+            "[Background only. The user removed the photo they took: the chat's next turn won't carry it, and it's no longer there to talk about. Don't respond to this note now.]"
     }
 
     private fun personalityBlock(personality: String?): String {

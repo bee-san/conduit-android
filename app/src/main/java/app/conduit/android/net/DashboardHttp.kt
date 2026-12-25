@@ -124,6 +124,18 @@ class DashboardHttpException(
     }
 }
 
+/** [body] for one sending: OkHttp would repeat it after a 408, a 503 or a lost connection. */
+private class SentOnceBody(private val body: RequestBody) : RequestBody() {
+    private val sent = AtomicBoolean(false)
+    override fun contentType() = body.contentType()
+    override fun contentLength() = body.contentLength()
+    override fun isOneShot() = true
+    override fun writeTo(sink: okio.BufferedSink) {
+        if (sent.getAndSet(true)) throw IOException("already sent")
+        body.writeTo(sink)
+    }
+}
+
 /**
  * REST calls to the dashboard with the sign-in the socket uses: the session
  * token for token/loopback mode, login cookies for a username and password.
@@ -176,6 +188,7 @@ class DashboardHttp(
      * on a password sign-in is retried once with fresh cookies (the dashboard
      * session expired). [maxResponseBytes] bounds what is read, as iOS'
      * `requestJSON(maxResponseBytes:)` does. [readTimeoutMs] bounds each wait to read or send data.
+     * [sendOnce] is for a change that mustn't be done twice: OkHttp doesn't repeat it by itself.
      *
      * @throws DashboardHttpException on a non-2xx answer.
      * @throws DashboardResponseTooLargeException when the answer exceeds [maxResponseBytes].
@@ -189,9 +202,11 @@ class DashboardHttp(
         maxResponseBytes: Int = MAX_RESPONSE_BYTES,
         callTimeoutMs: Long? = null,
         readTimeoutMs: Long? = null,
+        sendOnce: Boolean = false,
     ): JsonObject = send(
         method, path, query, body?.toString()?.toRequestBody(JSON_MEDIA_TYPE), maxResponseBytes,
         retryOn401 = true, retryOn429 = true, callTimeoutMs = callTimeoutMs, readTimeoutMs = readTimeoutMs,
+        sendOnce = sendOnce,
     )
 
     /**
@@ -219,6 +234,7 @@ class DashboardHttp(
         retryOn429: Boolean,
         callTimeoutMs: Long? = null,
         readTimeoutMs: Long? = null,
+        sendOnce: Boolean = false,
     ): JsonObject = withContext(Dispatchers.IO) {
         var url = DashboardUrl.endpoint(base, path)
         if (query.isNotEmpty()) {
@@ -250,7 +266,9 @@ class DashboardHttp(
             } else {
                 builder.delete()
             }
-            else -> builder.method(normalizedMethod, body ?: "".toRequestBody(JSON_MEDIA_TYPE))
+            else -> (body ?: "".toRequestBody(JSON_MEDIA_TYPE)).let {
+                builder.method(normalizedMethod, if (sendOnce) SentOnceBody(it) else it)
+            }
         }
         val requestClient = callTimeoutMs?.let {
             client.newBuilder().callTimeout(it, TimeUnit.MILLISECONDS).readTimeout(it, TimeUnit.MILLISECONDS).build()
@@ -316,6 +334,7 @@ class DashboardHttp(
                 retryOn429 = retryOn429,
                 callTimeoutMs = callTimeoutMs,
                 readTimeoutMs = readTimeoutMs,
+                sendOnce = sendOnce,
             )
         }
         if (retryAuth) {
@@ -332,6 +351,7 @@ class DashboardHttp(
                 retryOn429 = retryOn429,
                 callTimeoutMs = callTimeoutMs,
                 readTimeoutMs = readTimeoutMs,
+                sendOnce = sendOnce,
             )
         }
         retryRateLimitDelayMs?.let { waitMs ->
@@ -346,6 +366,7 @@ class DashboardHttp(
                 retryOn429 = false,
                 callTimeoutMs = callTimeoutMs,
                 readTimeoutMs = readTimeoutMs,
+                sendOnce = sendOnce,
             )
         }
         JsonObject(emptyMap())

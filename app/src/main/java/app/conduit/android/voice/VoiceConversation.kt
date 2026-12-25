@@ -17,12 +17,15 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 /** The chat a voice conversation talks through: its rows and busy flag, and sending. */
 interface VoiceChatPort {
     /** The chat's rows and whether a turn is running, on every change. */
     val updates: Flow<Pair<List<ChatMessage>, Boolean>>
+    /** The running turn can't go on before the user approves or answers something in the chat. */
+    val waitsForUser: Flow<Boolean> get() = flowOf(false)
     fun send(text: String)
     /** Interrupts the running turn. */
     fun stop()

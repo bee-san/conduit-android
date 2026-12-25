@@ -93,6 +93,17 @@ class VoiceHistoryApiTest {
         assertEquals(listOf("Long", null, null), host.saves.map { it["title"]?.jsonPrimitive?.content })
     }
 
+    @Test fun `every part of a long call in a chat names the chat, which is what the host files it by`() = runBlocking {
+        val host = FakeVoiceHost { """{"ok":true,"session_id":null,"chat_id":"chat","written":1}""" }
+        val long = save((0 until 501).map { turn(it) }).copy(chatId = "chat", ringId = "ring")
+        assertEquals(VoiceSaveResult(null, "chat"), VoiceHistoryApi(host).save(long, "default"))
+
+        assertEquals(listOf("chat", "chat"), host.saves.map { it["chat_id"]?.jsonPrimitive?.content })
+        assertEquals(listOf("call-1", "call-1"), host.saves.map { it["call_id"]?.jsonPrimitive?.content })
+        // The host skips a turn it has by its index.
+        assertEquals("500", host.saves[1]["turns"]!!.jsonArray.single().jsonObject["index"]!!.jsonPrimitive.content)
+    }
+
     @Test fun `parts stay under the host's size too`() {
         val turns = (0 until 4).map { turn(it, "é".repeat(100)) }
         val size = turns[0].payload().toString().toByteArray().size + 1

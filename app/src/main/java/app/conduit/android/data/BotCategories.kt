@@ -28,7 +28,14 @@ object BotCategories {
     const val MAX_NAME_LENGTH = 40
 
     /** The name a category goes by, trimmed; null when blank. */
-    fun clean(name: String?): String? = name?.trim()?.takeIf { it.isNotEmpty() }?.take(MAX_NAME_LENGTH)
+    fun clean(name: String?): String? = name?.trim()?.takeIf { it.isNotEmpty() }?.let(::limited)
+
+    /** At most [MAX_NAME_LENGTH] characters as people count them (iOS `prefix`), so an emoji is never cut in two. */
+    fun limited(name: String): String {
+        var end = 0
+        repeat(MAX_NAME_LENGTH) { if (end < name.length) end = MiniAppParse.clusterEnd(name, end) }
+        return name.substring(0, end)
+    }
 
     /** Two names are one category in any case. */
     fun key(name: String): String = name.trim().lowercase()

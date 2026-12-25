@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -74,7 +75,6 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
@@ -94,6 +94,7 @@ import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
@@ -161,6 +162,8 @@ import app.conduit.android.data.BotOrderSync
 import app.conduit.android.data.BotPortraitStatus
 import app.conduit.android.data.BotWorkFeed
 import app.conduit.android.data.BotWorkStore
+import app.conduit.android.data.CategorizedChats
+import app.conduit.android.data.ChatCategories
 import app.conduit.android.data.ChatListSections
 import app.conduit.android.data.ChatMutes
 import app.conduit.android.data.FeedsState
@@ -172,8 +175,11 @@ import app.conduit.android.data.NeedsYouItem
 import app.conduit.android.data.NeedsYouKind
 import app.conduit.android.data.NeedsYouStore
 import app.conduit.android.data.ProfileSettingsPage
+import app.conduit.android.data.SessionManagement
+import app.conduit.android.data.SessionSource
 import app.conduit.android.data.SessionSubtitle
 import app.conduit.android.data.SessionsFilter
+import app.conduit.android.data.chatSource
 import app.conduit.android.launch.ShortcutInboxLocalState
 import app.conduit.android.data.tr
 import app.conduit.android.data.trf
@@ -249,7 +255,7 @@ private val EMPTY_INBOX_STATE_FLOW = MutableStateFlow(HermesInboxState())
 private val EMPTY_FEEDS_STATE_FLOW = MutableStateFlow(FeedsState())
 
 /** Local UI refinement over [SessionsFilter] for Pinned and Unread slices without altering the ViewModel. */
-private enum class LocalChatFilter(private val labelEn: String) {
+internal enum class LocalChatFilter(private val labelEn: String) {
     None(""),
     Pinned("Pinned"),
     Unread("Needs you"),
@@ -310,8 +316,9 @@ fun SessionsScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val stateHolder = rememberSaveableStateHolder()
-    var selectedTabToken by rememberSaveable { mutableStateOf(V2Tab.BOTS.token) }
-    val selectedTab = V2Tab.fromToken(selectedTabToken) ?: V2Tab.BOTS
+    val tabLayout = AppearanceSettings.tabs
+    var selectedTabToken by rememberSaveable { mutableStateOf(tabLayout.first().token) }
+    val selectedTab = V2Tab.fromToken(selectedTabToken) ?: tabLayout.first()
 
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
@@ -320,6 +327,8 @@ fun SessionsScreen(
 
     var profileSheetOpen by remember { mutableStateOf(false) }
     var needsYouSheetOpen by remember { mutableStateOf(false) }
+    /** The one bot the sheet lists waits for; null lists every bot's, and unread chats. */
+    var needsYouSheetProfile by remember { mutableStateOf<String?>(null) }
     val prefsContext = LocalContext.current.applicationContext
     val collapsedSections = remember { mutableStateOf(ChatListSections.load(prefsContext)) }
     val profileSheetState = rememberModalBottomSheetState()
@@ -329,6 +338,7 @@ fun SessionsScreen(
     var renameTarget by remember { mutableStateOf<SessionSummary?>(null) }
     var deleteTarget by remember { mutableStateOf<SessionSummary?>(null) }
     var reorderOpen by remember { mutableStateOf(false) }
+    var categoryPrompt by remember { mutableStateOf<ChatCategoryPrompt?>(null) }
 
     // Settings & shell sub-screens
     var openSettingsPage by rememberSaveable { mutableStateOf<ProfileSettingsPage?>(null) }
@@ -386,9 +396,12 @@ fun SessionsScreen(
     val inboxUnread = inboxState.unreadCount + feedsState.unread
     val inboxUnsupported = inboxState.unsupported && !pluginCaps.servesFeeds &&
         pluginCaps.state != NotifierPluginCapabilities.State.Unknown
+    val unavailableTabs = if (inboxUnsupported) setOf(V2Tab.INBOX) else emptySet()
+    // Where Conduit opens, and where Back from another tab returns.
+    val firstTab = tabLayout.first(unavailableTabs)
     LaunchedEffect(selectedTab, inboxUnsupported) {
         if (selectedTab == V2Tab.INBOX && inboxUnsupported) {
-            selectedTabToken = V2Tab.BOTS.token
+            selectedTabToken = firstTab.token
         }
     }
     val shortcutInbox = remember(appInstance) {
@@ -424,6 +437,17 @@ fun SessionsScreen(
             onOpenGroupRoom(roomId)
         } else {
             openGroups = true
+        }
+    }
+
+    val openWait: (NeedsYouItem) -> Unit = { item ->
+        when (val action = BotsWorkstreamsLogic.resolveNeedsYouTap(item)) {
+            is NeedsYouTapAction.OpenGroupRoom -> handleOpenGroupRoom(action.roomId)
+            // Both workstream waits and asked-questions have `revealsCard == false`
+            // and open their target chat directly without scrolling to an approval card.
+            is NeedsYouTapAction.OpenChat ->
+                (if (action.isWorkstream) handleOpenWorkstream else handleOpenNeedsYouChat)(action.sessionId, action.profile)
+            null -> Unit
         }
     }
 
@@ -466,6 +490,7 @@ fun SessionsScreen(
                     onBotsIndexed = { bots -> app.chatShortcuts.updateBots(bots) },
                     rosterCache = app.chatCache,
                     rosterDashboard = { (connection.savedCredentials() ?: app.credentialStore.load())?.baseUrl },
+                    onBotDeleted = app.chatCategories::forgetProfile,
                     lastReply = { stored, profile -> ShortcutSendRuntime.lastReply(app.connection, stored, profile) },
                     sendToChat = { stored, text ->
                         // A command waits in the chat's composer: the handoff that sends would send it as plain words.
@@ -606,6 +631,7 @@ fun SessionsScreen(
             SessionAction.MuteOneHour -> viewModel.setChatMute(listOf(session), ChatMutes.Duration.ONE_HOUR)
             SessionAction.MuteOneDay -> viewModel.setChatMute(listOf(session), ChatMutes.Duration.ONE_DAY)
             SessionAction.MuteUntilUnmuted -> viewModel.setChatMute(listOf(session), ChatMutes.Duration.UNTIL_UNMUTED)
+            SessionAction.Category -> categoryPrompt = ChatCategoryPrompt.File(session)
             SessionAction.Archive -> viewModel.archive(session)
             SessionAction.Delete -> deleteTarget = session
         }
@@ -625,9 +651,16 @@ fun SessionsScreen(
         openInfoPage != null ||
         openPage != null
 
-    // Return to default Bots tab when pressing Back from another root tab.
-    BackHandler(enabled = !hasSubscreen && selectedTab != V2Tab.BOTS) {
-        selectedTabToken = V2Tab.BOTS.token
+    // Return to the first tab when pressing Back from another root tab.
+    BackHandler(enabled = !hasSubscreen && selectedTab != firstTab) {
+        selectedTabToken = firstTab.token
+    }
+
+    // Bots Home reads the bots' statuses when it shows; when another tab opens first, read them for the Chats strip.
+    LaunchedEffect(botsState.roster, socketState, effectiveServesBotWorkstreams, pluginCaps.servesWaitingList) {
+        if (firstTab != V2Tab.BOTS && socketState == SocketState.Open && botsState.roster.isNotEmpty()) {
+            botsVm.refreshStatuses()
+        }
     }
 
     // Dynamic trailing 56.dp action button following the V2 shell rule:
@@ -839,7 +872,7 @@ fun SessionsScreen(
                 }
                 openInfoPage == "appearance" -> {
                     BackHandler { openInfoPage = null }
-                    AppearanceSettingsScreen(onBack = { openInfoPage = null })
+                    AppearanceSettingsScreen(onBack = { openInfoPage = null }, unavailableTabs = unavailableTabs)
                 }
                 openInfoPage == "updates" && appUpdater != null -> {
                     BackHandler { openInfoPage = null }
@@ -917,10 +950,11 @@ fun SessionsScreen(
                             Column {
                                 liveCalls?.let { LiveCallBar(it, onReturn = onReturnToCall) }
                                 V2CapsuleTabBar(
-                                    tabs = V2Tab.standardOrder,
+                                    tabs = tabLayout.bar(selectedTab, unavailableTabs),
                                     selected = selectedTab,
                                     actionMode = actionMode,
                                     inboxHasUnread = inboxUnread > 0,
+                                    inboxHasCritical = feedsState.hasCriticalUnread,
                                     settingsHasUpdate = hasAvailableUpdate,
                                     onSelect = { tab -> selectedTabToken = tab.token },
                                     onAction = {
@@ -949,12 +983,22 @@ fun SessionsScreen(
                                         chats = state,
                                         onShowAllChats = {
                                             viewModel.setFilter(SessionsFilter.All)
+                                            viewModel.setSources(emptySet())
                                             localFilterName = LocalChatFilter.None.name
                                             searchQuery = ""
                                             searchExpanded = false
                                             selectedTabToken = V2Tab.CHATS.token
                                         },
                                         onRefreshChats = viewModel::reload,
+                                        onOpenWait = openWait,
+                                        onOpenWaiting = { profile ->
+                                            needsYouSheetProfile = profile
+                                            needsYouSheetOpen = true
+                                        },
+                                        feeds = feedsStore,
+                                        onOpenReport = { dashboard, row ->
+                                            onOpenInboxPage(FeedRoutes.report(dashboard, row.profile, row.report.feedId, row.report.id))
+                                        },
                                         onOpenGroups = { openGroups = true },
                                         onNewBot = { setBotEditor(BotEditorTarget.New) },
                                         onEditBot = { setBotEditor(BotEditorTarget.Edit(it.name)) },
@@ -1033,13 +1077,22 @@ fun SessionsScreen(
                                             onSelectFilter = { filter, local ->
                                                 viewModel.setFilter(filter)
                                                 localFilterName = local.name
+                                                // All clears the rest.
+                                                if (filter == SessionsFilter.All && local == LocalChatFilter.None) {
+                                                    viewModel.setSources(emptySet())
+                                                }
                                             },
+                                            onSelectSources = viewModel::setSources,
+                                            onHideSources = viewModel::setHiddenSources,
                                             onToggleSearch = {
                                                 searchExpanded = !searchExpanded
                                                 if (!searchExpanded) searchQuery = ""
                                             },
                                             onSearchChange = { searchQuery = it },
-                                            onOpenNeedsYou = { needsYouSheetOpen = true },
+                                            onOpenNeedsYou = {
+                                                needsYouSheetProfile = null
+                                                needsYouSheetOpen = true
+                                            },
                                             onOpenInbox = onOpenInbox,
                                             onOpenGroups = { openGroups = true },
                                             onNewChat = onNewChat,
@@ -1055,6 +1108,11 @@ fun SessionsScreen(
                                                 collapsedSections.value = next
                                                 ChatListSections.save(prefsContext, next)
                                             },
+                                            categoryActions = ChatCategoryActions(
+                                                onToggleFold = { viewModel.toggleCategoryFold(it) },
+                                                onMove = { name, step, shown -> viewModel.moveCategory(name, step, shown) },
+                                                onPrompt = { categoryPrompt = it },
+                                            ),
                                             onOpenChat = onOpenChat,
                                             onAction = ::perform,
                                             onRefresh = viewModel::refresh,
@@ -1076,7 +1134,7 @@ fun SessionsScreen(
                                 V2Tab.PULSE -> {
                                     PulseScreen(
                                         connection = connection,
-                                        onBack = { selectedTabToken = V2Tab.BOTS.token },
+                                        onBack = { selectedTabToken = firstTab.token },
                                         onOpenChat = onOpenChat,
                                         onNewChat = onNewChat,
                                         showBackButton = false,
@@ -1090,12 +1148,13 @@ fun SessionsScreen(
                                         profile = state.currentProfile,
                                         sessionIds = emptyList(),
                                         chatFolder = null,
-                                        onBack = { selectedTabToken = V2Tab.BOTS.token },
+                                        onBack = { selectedTabToken = firstTab.token },
                                         onOpenFolder = { path ->
                                             workspaceInitialPath = path
                                             openWorkspace = true
                                         },
                                         chatScoped = false,
+                                        showBackButton = false,
                                     )
                                 }
 
@@ -1107,7 +1166,7 @@ fun SessionsScreen(
                                             connected = socketState == SocketState.Open,
                                             onOpenChat = onOpenChat,
                                             onNavigate = onOpenInboxPage,
-                                            onBack = { selectedTabToken = V2Tab.BOTS.token },
+                                            onBack = { selectedTabToken = firstTab.token },
                                             showBackButton = false,
                                         )
                                     }
@@ -1251,6 +1310,11 @@ fun SessionsScreen(
 
         // Needs You modal bottom sheet (from Chats header NotificationsActive control)
         if (needsYouSheetOpen) {
+            val only = needsYouSheetProfile
+            val listed = needsYouItems.filter { only == null || it.profile.equals(only, ignoreCase = true) }
+            val uncovered = uncoveredNeedsYouBots.filter { (profile, _) -> only == null || profile.equals(only, ignoreCase = true) }
+            val unread = if (only == null) unreadSessions else emptyList()
+            val waiting = listed.size + uncovered.sumOf { it.second } + unread.size
             ModalBottomSheet(
                 onDismissRequest = { needsYouSheetOpen = false },
                 sheetState = needsYouSheetState,
@@ -1260,26 +1324,26 @@ fun SessionsScreen(
                 Column(modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
                     ConduitSheetHeader(
                         title = tr("Needs you"),
-                        subtitle = if (totalNeedsYou > 0) trf("%s waiting", totalNeedsYou) else tr("All caught up"),
+                        subtitle = if (waiting > 0) trf("%s waiting", waiting) else tr("All caught up"),
                         onDismiss = { needsYouSheetOpen = false },
                     )
                     Spacer(Modifier.height(8.dp))
-                    if (needsYouItems.isEmpty() && uncoveredNeedsYouBots.isEmpty() && unreadSessions.isEmpty()) {
+                    if (listed.isEmpty() && uncovered.isEmpty() && unread.isEmpty()) {
                         ConduitEmptyState(
                             icon = Icons.Rounded.NotificationsActive,
                             title = tr("All caught up"),
                             description = tr("Nothing is waiting for your approval or reply right now."),
                         )
                     } else {
-                        if (needsYouItems.isNotEmpty()) {
-                            ConduitSectionHeader(title = tr("Needs you"), count = needsYouItems.size)
+                        if (listed.isNotEmpty()) {
+                            ConduitSectionHeader(title = tr("Needs you"), count = listed.size)
                             ConduitSettingsCard(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = ConduitSpacing.ScreenHorizontal),
                             ) {
                                 Column {
-                                    needsYouItems.forEachIndexed { index, item ->
+                                    listed.forEachIndexed { index, item ->
                                         if (index > 0) ConduitHairlineDivider(insetStart = 58.dp, insetEnd = 14.dp)
                                         val who = profileDisplayName(item.profile, botsByName)
                                         val timeLabel = if (item.hasTimestamp) BotsListTime.label(item.since) else null
@@ -1314,21 +1378,7 @@ fun SessionsScreen(
                                             },
                                             onClick = {
                                                 needsYouSheetOpen = false
-                                                when (val action = BotsWorkstreamsLogic.resolveNeedsYouTap(item)) {
-                                                    is NeedsYouTapAction.OpenGroupRoom -> {
-                                                        handleOpenGroupRoom(action.roomId)
-                                                    }
-                                                    is NeedsYouTapAction.OpenChat -> {
-                                                        // Both workstream waits and asked-questions have `revealsCard == false`
-                                                        // and open their target chat directly without scrolling to an approval card.
-                                                        if (action.isWorkstream) {
-                                                            handleOpenWorkstream(action.sessionId, action.profile)
-                                                        } else {
-                                                            handleOpenNeedsYouChat(action.sessionId, action.profile)
-                                                        }
-                                                    }
-                                                    null -> Unit
-                                                }
+                                                openWait(item)
                                             },
                                         )
                                     }
@@ -1336,15 +1386,15 @@ fun SessionsScreen(
                             }
                             Spacer(Modifier.height(8.dp))
                         }
-                        if (uncoveredNeedsYouBots.isNotEmpty()) {
-                            ConduitSectionHeader(title = tr("Bots"), count = uncoveredNeedsYouBots.size)
+                        if (uncovered.isNotEmpty()) {
+                            ConduitSectionHeader(title = tr("Bots"), count = uncovered.size)
                             ConduitSettingsCard(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = ConduitSpacing.ScreenHorizontal),
                             ) {
                                 Column {
-                                    uncoveredNeedsYouBots.forEachIndexed { index, (profile, count) ->
+                                    uncovered.forEachIndexed { index, (profile, count) ->
                                         if (index > 0) ConduitHairlineDivider(insetStart = 58.dp, insetEnd = 14.dp)
                                         SettingsBadgeRow(
                                             title = profileDisplayName(profile, botsByName),
@@ -1372,15 +1422,15 @@ fun SessionsScreen(
                             }
                             Spacer(Modifier.height(8.dp))
                         }
-                        if (unreadSessions.isNotEmpty()) {
-                            ConduitSectionHeader(title = tr("Unread chats"), count = unreadSessions.size)
+                        if (unread.isNotEmpty()) {
+                            ConduitSectionHeader(title = tr("Unread chats"), count = unread.size)
                             ConduitSettingsCard(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = ConduitSpacing.ScreenHorizontal),
                             ) {
                                 Column {
-                                    unreadSessions.take(8).forEachIndexed { index, session ->
+                                    unread.take(8).forEachIndexed { index, session ->
                                         if (index > 0) ConduitHairlineDivider(insetStart = 58.dp, insetEnd = 14.dp)
                                         SettingsBadgeRow(
                                             title = session.title.ifBlank { tr("Untitled chat") },
@@ -1428,6 +1478,16 @@ fun SessionsScreen(
             },
         )
     }
+
+    ChatCategoryPrompts(
+        prompt = categoryPrompt,
+        names = state.categories.names,
+        categoryOf = state::categoryOf,
+        onPrompt = { categoryPrompt = it },
+        onFile = viewModel::fileChat,
+        onRename = { old, new -> viewModel.renameCategory(old, new) },
+        onDelete = { viewModel.deleteCategory(it) },
+    )
 
     // Reorder pinned chats sheet
     if (reorderOpen) {
@@ -1524,7 +1584,7 @@ internal fun orderProfilesForStrip(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun V2ChatsTab(
+internal fun V2ChatsTab(
     state: SessionsUiState,
     stripProfiles: List<String>,
     botsByName: Map<String, BotProfile>,
@@ -1544,6 +1604,8 @@ private fun V2ChatsTab(
     onOpenProfiles: () -> Unit,
     onOpenDashboards: () -> Unit,
     onSelectFilter: (SessionsFilter, LocalChatFilter) -> Unit,
+    onSelectSources: (Set<SessionSource>) -> Unit,
+    onHideSources: (Set<SessionSource>) -> Unit,
     onToggleSearch: () -> Unit,
     onSearchChange: (String) -> Unit,
     onOpenNeedsYou: () -> Unit,
@@ -1558,6 +1620,7 @@ private fun V2ChatsTab(
     onOpenScheduledJobs: () -> Unit,
     onOpenReorderPinned: () -> Unit,
     onToggleSection: (String) -> Unit,
+    categoryActions: ChatCategoryActions,
     onOpenChat: (String, String?) -> Unit,
     onAction: (SessionSummary, SessionAction) -> Unit,
     onRefresh: () -> Unit,
@@ -1567,13 +1630,21 @@ private fun V2ChatsTab(
 ) {
     val bottomChrome = LocalShellBottomChrome.current
     val bottomPadding = maxOf(bottomChrome + 16.dp, 96.dp)
-    val activeFilterLabel = if (localFilter != LocalChatFilter.None) localFilter.label else state.filter.label
-    val isFilterActive = state.filter != SessionsFilter.All || localFilter != LocalChatFilter.None
+    // Sources add to the other choice; on their own they stand instead of All.
+    val otherFilter = when {
+        localFilter != LocalChatFilter.None -> localFilter.label
+        state.filter != SessionsFilter.All || state.sources.isEmpty() -> state.filter.label
+        else -> null
+    }
+    val activeFilterLabel = (listOfNotNull(otherFilter) + state.sources.sorted().map { it.label }).joinToString(", ")
+    val isFilterActive = state.filter != SessionsFilter.All || localFilter != LocalChatFilter.None || state.sources.isNotEmpty()
     val currentStatus = botStatuses[state.currentProfile]
     val profileHasUnread = remember(state.sessions) { state.sessions.any { it.unread == true } }
     // Settings > Appearance > Show chat preview in session list (issue #150):
     // a Compose-state pick, so flipping it redraws the rows at once.
     val showChatPreview = AppearanceSettings.showChatPreview
+    // Categories past Show more, listing every chat until the tab is left.
+    var categoriesShownInFull by remember { mutableStateOf(emptySet<String>()) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         // Exact 2-row V2TopBar: Row 1 = V2ProfileStrip, Row 2 = Filter pill + ConduitControlCapsule
@@ -1586,7 +1657,7 @@ private fun V2ChatsTab(
             botPictures = botPictures,
             profilePictures = profilePictures,
             activeProfileHasUnread = profileHasUnread,
-            filter = state.filter,
+            state = state,
             localFilter = localFilter,
             activeFilterLabel = activeFilterLabel,
             isFilterActive = isFilterActive,
@@ -1600,6 +1671,8 @@ private fun V2ChatsTab(
             onOpenProfiles = onOpenProfiles,
             onOpenDashboards = onOpenDashboards,
             onSelectFilter = onSelectFilter,
+            onSelectSources = onSelectSources,
+            onHideSources = onHideSources,
             onToggleSearch = onToggleSearch,
             onOpenNeedsYou = onOpenNeedsYou,
             onOpenInbox = onOpenInbox,
@@ -1698,18 +1771,20 @@ private fun V2ChatsTab(
                 textOk && localOk
             }
             val pinnedRows = if (localFilter == LocalChatFilter.Pinned) {
-                state.pinnedAll.filter(matches)
+                state.pinnedAll.filter { matches(it) && (state.sources.isEmpty() || it.chatSource in state.sources) }
             } else {
                 state.pinned.filter(matches)
             }
             val recentRows = if (localFilter == LocalChatFilter.Pinned) {
                 emptyList()
             } else {
-                state.recent.filter(matches)
+                // A search finds a hidden source's chats too.
+                (if (searchQuery.isBlank()) state.recent else state.searched).filter(matches)
             }
             val showProjectsShelf = projects.isNotEmpty() &&
                 state.filter == SessionsFilter.All &&
                 localFilter == LocalChatFilter.None &&
+                state.sources.isEmpty() &&
                 searchQuery.isBlank()
 
             val activeProfileRunning = currentStatus is BotPortraitStatus.Working ||
@@ -1725,6 +1800,29 @@ private fun V2ChatsTab(
             val nowMs = System.currentTimeMillis()
             val isMuted: (SessionSummary) -> Boolean = { session ->
                 state.mutes.muteFor(listOf(session.id), state.currentProfile, nowMs) != null
+            }
+
+            val needsApproval: (SessionSummary) -> Boolean = { session ->
+                (activeProfileNeedsApproval && session.hasUnreadActivity) || session.id in waitingSessionIds
+            }
+            val chatRow: @Composable (SessionSummary, Boolean, String?) -> Unit = { session, pinned, category ->
+                SessionRowWithMenu(
+                    session = session,
+                    pinned = pinned,
+                    done = session.id in state.doneIds,
+                    muted = isMuted(session),
+                    isRunning = activeProfileRunning && session.hasUnreadActivity,
+                    needsApproval = needsApproval(session),
+                    subtitle = SessionSubtitle.derive(
+                        session,
+                        cachedSnippet = state.chatPreviews[session.id],
+                        showPreview = showChatPreview,
+                    ),
+                    showSubtitle = showChatPreview,
+                    category = category,
+                    onOpen = { onOpenChat(session.id, session.profile) },
+                    onAction = { onAction(session, it) },
+                )
             }
 
             LazyColumn(
@@ -1771,18 +1869,22 @@ private fun V2ChatsTab(
                             }
                         } else {
                             val isDefaultView = !isFilterActive && searchQuery.isBlank()
+                            // With every source shown, the list wouldn't be empty. Pinned chats are never hidden.
+                            val hidesAll = localFilter != LocalChatFilter.Pinned && state.searched.any(matches)
                             val emptyTitle = when {
+                                hidesAll -> tr("No chats to show")
                                 searchQuery.isNotBlank() -> tr("No matching chats")
                                 localFilter == LocalChatFilter.Pinned -> tr("No pinned chats")
                                 localFilter == LocalChatFilter.Unread -> tr("All caught up")
-                                state.filter == SessionsFilter.All -> tr("No chats here yet.")
+                                !isFilterActive -> tr("No chats here yet.")
                                 else -> filterEmptyState(state.filter, searching = false).substringBefore('\n')
                             }
                             val emptyDesc = when {
+                                hidesAll -> tr("The chats here are hidden in Filter > Sources > Show in Chats. Tick them again to show them.")
                                 searchQuery.isNotBlank() -> tr("Try another filter or clear your search query.")
                                 localFilter == LocalChatFilter.Pinned -> tr("Touch and hold a chat to pin it to the top.")
                                 localFilter == LocalChatFilter.Unread -> tr("No unread chats in this profile right now.")
-                                state.filter == SessionsFilter.All -> trf(
+                                !isFilterActive -> trf(
                                     "Start a conversation with %s or switch profiles above.",
                                     profileDisplayName(state.currentProfile, botsByName),
                                 )
@@ -1793,14 +1895,20 @@ private fun V2ChatsTab(
                                 icon = if (isDefaultView) Icons.Rounded.Forum else Icons.Rounded.Search,
                                 title = emptyTitle,
                                 description = emptyDesc,
-                                actionLabel = if (isDefaultView) tr("New chat") else tr("Show all"),
-                                actionIcon = if (isDefaultView) Icons.Rounded.Add else Icons.Rounded.FilterList,
+                                actionLabel = when {
+                                    hidesAll -> tr("Show all sources")
+                                    isDefaultView -> tr("New chat")
+                                    else -> tr("Show all")
+                                },
+                                actionIcon = if (isDefaultView && !hidesAll) Icons.Rounded.Add else Icons.Rounded.FilterList,
                                 onAction = {
-                                    if (isDefaultView) {
-                                        onNewChat()
-                                    } else {
-                                        onSelectFilter(SessionsFilter.All, LocalChatFilter.None)
-                                        onSearchChange("")
+                                    when {
+                                        hidesAll -> onHideSources(emptySet())
+                                        isDefaultView -> onNewChat()
+                                        else -> {
+                                            onSelectFilter(SessionsFilter.All, LocalChatFilter.None)
+                                            onSearchChange("")
+                                        }
                                     }
                                 },
                             )
@@ -1832,78 +1940,89 @@ private fun V2ChatsTab(
                         }
                         if (!pinnedCollapsed) {
                             items(items = pinnedRows, key = { "pinned-${it.id}" }) { session ->
-                                SessionRowWithMenu(
-                                    session = session,
-                                    pinned = true,
-                                    done = session.id in state.doneIds,
-                                    muted = isMuted(session),
-                                    isRunning = activeProfileRunning && session.hasUnreadActivity,
-                                    needsApproval = (activeProfileNeedsApproval && session.hasUnreadActivity) || session.id in waitingSessionIds,
-                                    subtitle = SessionSubtitle.derive(
-                                        session,
-                                        cachedSnippet = state.chatPreviews[session.id],
-                                        showPreview = showChatPreview,
-                                    ),
-                                    showSubtitle = showChatPreview,
-                                    onOpen = { onOpenChat(session.id, session.profile) },
-                                    onAction = { onAction(session, it) },
-                                )
+                                chatRow(session, true, null)
                             }
                         }
                     }
 
                     if (state.filter.isProgress || localFilter != LocalChatFilter.None) {
                         items(items = recentRows, key = { "flat-${it.id}" }) { session ->
-                            SessionRowWithMenu(
-                                session = session,
-                                pinned = session.id in state.pinnedIds || session.pinned,
-                                done = session.id in state.doneIds,
-                                muted = isMuted(session),
-                                isRunning = activeProfileRunning && session.hasUnreadActivity,
-                                needsApproval = (activeProfileNeedsApproval && session.hasUnreadActivity) || session.id in waitingSessionIds,
-                                subtitle = SessionSubtitle.derive(
-                                    session,
-                                    cachedSnippet = state.chatPreviews[session.id],
-                                    showPreview = showChatPreview,
-                                ),
-                                showSubtitle = showChatPreview,
-                                onOpen = { onOpenChat(session.id, session.profile) },
-                                onAction = { onAction(session, it) },
-                            )
+                            chatRow(session, session.id in state.pinnedIds || session.pinned, state.categoryOf(session))
                         }
                     } else {
-                        val grouped = groupByDay(recentRows)
-                        grouped.forEach { (section, sessions) ->
-                            val isCollapsed = section.key in collapsedSections
-                            item(key = "header-${section.key}") {
-                                ConduitSectionHeader(
-                                    title = section.title,
-                                    count = sessions.size,
-                                    collapsed = isCollapsed,
-                                    onToggleCollapse = { onToggleSection(section.key) },
+                        // A search or a filter looks chats up, so it lists every match by day. A source
+                        // alone only narrows the list, so it keeps the headings, as on iOS.
+                        val lists = CategorizedChats.of(
+                            days = groupByDay(recentRows),
+                            categories = if (state.filter == SessionsFilter.All && searchQuery.isBlank()) {
+                                state.categories
+                            } else {
+                                ChatCategories()
+                            },
+                            isToday = { it.key == "today" },
+                            category = state::categoryOf,
+                        )
+                        fun days(sections: List<Pair<DaySection, List<SessionSummary>>>) =
+                            sections.forEach { (section, sessions) ->
+                                val isCollapsed = section.key in collapsedSections
+                                item(key = "header-${section.key}") {
+                                    ConduitSectionHeader(
+                                        title = section.title,
+                                        count = sessions.size,
+                                        collapsed = isCollapsed,
+                                        onToggleCollapse = { onToggleSection(section.key) },
+                                    )
+                                }
+                                if (!isCollapsed) {
+                                    items(items = sessions, key = { "${section.key}-${it.id}" }) { session ->
+                                        chatRow(session, false, state.categoryOf(session))
+                                    }
+                                }
+                            }
+                        days(lists.above)
+                        val shown = lists.headings.mapNotNull { it.name }
+                        lists.headings.forEach { heading ->
+                            val folded = heading.id in state.foldedCategories
+                            val inFull = heading.id in categoriesShownInFull
+                            val listed = when {
+                                folded -> emptyList()
+                                inFull -> heading.items
+                                else -> heading.items.take(CategorizedChats.PREVIEW_COUNT)
+                            }
+                            // What a fold or Show more hides still says that it waits.
+                            val hidden = heading.items.drop(listed.size)
+                            item(key = "category-header-${heading.id}") {
+                                ChatCategoryHeading(
+                                    name = heading.name.orEmpty(),
+                                    count = heading.items.size,
+                                    folded = folded,
+                                    hiddenUnread = hidden.any { it.unread == true },
+                                    hiddenWaiting = hidden.count(needsApproval),
+                                    names = shown,
+                                    actions = categoryActions,
                                 )
                             }
-                            if (!isCollapsed) {
-                                items(items = sessions, key = { "${section.key}-${it.id}" }) { session ->
-                                    SessionRowWithMenu(
-                                        session = session,
-                                        pinned = false,
-                                        done = session.id in state.doneIds,
-                                        muted = isMuted(session),
-                                        isRunning = activeProfileRunning && session.hasUnreadActivity,
-                                        needsApproval = (activeProfileNeedsApproval && session.hasUnreadActivity) || session.id in waitingSessionIds,
-                                        subtitle = SessionSubtitle.derive(
-                                            session,
-                                            cachedSnippet = state.chatPreviews[session.id],
-                                            showPreview = showChatPreview,
-                                        ),
-                                        showSubtitle = showChatPreview,
-                                        onOpen = { onOpenChat(session.id, session.profile) },
-                                        onAction = { onAction(session, it) },
-                                    )
+                            items(items = listed, key = { "category-${heading.id}-${it.id}" }) { session ->
+                                chatRow(session, false, null)
+                            }
+                            if (!folded && heading.items.size > CategorizedChats.PREVIEW_COUNT) {
+                                item(key = "category-more-${heading.id}") {
+                                    TextButton(
+                                        onClick = {
+                                            categoriesShownInFull = BotCategoryOps.toggled(categoriesShownInFull, heading.id)
+                                        },
+                                        modifier = Modifier.padding(horizontal = 4.dp),
+                                    ) {
+                                        Text(
+                                            text = if (inFull) tr("Show fewer") else trf("Show %s more", hidden.size),
+                                            color = ConduitColors.Accent,
+                                            style = MaterialTheme.typography.labelLarge,
+                                        )
+                                    }
                                 }
                             }
                         }
+                        days(lists.below)
                     }
                 }
 
@@ -1930,7 +2049,7 @@ private fun V2ChatsTopBar(
     botPictures: Map<String, ImageBitmap>,
     profilePictures: BotPictureCache,
     activeProfileHasUnread: Boolean,
-    filter: SessionsFilter,
+    state: SessionsUiState,
     localFilter: LocalChatFilter,
     activeFilterLabel: String,
     isFilterActive: Boolean,
@@ -1944,6 +2063,8 @@ private fun V2ChatsTopBar(
     onOpenProfiles: () -> Unit,
     onOpenDashboards: () -> Unit,
     onSelectFilter: (SessionsFilter, LocalChatFilter) -> Unit,
+    onSelectSources: (Set<SessionSource>) -> Unit,
+    onHideSources: (Set<SessionSource>) -> Unit,
     onToggleSearch: () -> Unit,
     onOpenNeedsYou: () -> Unit,
     onOpenInbox: () -> Unit,
@@ -1958,6 +2079,7 @@ private fun V2ChatsTopBar(
     onOpenReorderPinned: () -> Unit,
 ) {
     var filterMenuOpen by remember { mutableStateOf(false) }
+    var showInChatsOpen by remember { mutableStateOf(false) }
     var overflowMenuOpen by remember { mutableStateOf(false) }
 
     ClampedFontScale(maxFontScale = 1.35f) {
@@ -1990,7 +2112,7 @@ private fun V2ChatsTopBar(
                     .padding(horizontal = ConduitSpacing.ScreenHorizontal),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(modifier = Modifier.weight(1f, fill = false)) {
+                Box(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                     ConduitGlassControl(
                         cornerRadius = ConduitRadius.ControlCapsule,
                         onClick = { filterMenuOpen = true },
@@ -2012,7 +2134,16 @@ private fun V2ChatsTopBar(
                                 color = if (isFilterActive) ConduitColors.Accent else ConduitColors.TextPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
                             )
+                            hiddenSourcesLabel(state.hiddenSources)?.let { hidden ->
+                                Icon(
+                                    imageVector = Icons.Rounded.VisibilityOff,
+                                    contentDescription = hidden,
+                                    tint = ConduitColors.TextSecondary,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                            }
                             Icon(
                                 imageVector = Icons.Rounded.KeyboardArrowDown,
                                 contentDescription = tr("Filter chats"),
@@ -2034,46 +2165,35 @@ private fun V2ChatsTopBar(
                             Triple(tr("Done"), Icons.Rounded.CheckCircle, Pair(SessionsFilter.Done, LocalChatFilter.None)),
                             Triple(tr("Scheduled"), Icons.Rounded.Schedule, Pair(SessionsFilter.Scheduled, LocalChatFilter.None)),
                         )
+                        val all = options.first().third
                         options.forEach { (label, icon, target) ->
-                            val isSelected = target.first == filter && target.second == localFilter
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = label,
-                                        color = if (isSelected) ConduitColors.Accent else ConduitColors.TextPrimary,
-                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = icon,
-                                        contentDescription = null,
-                                        tint = if (isSelected) ConduitColors.Accent else ConduitColors.TextSecondary,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                },
-                                trailingIcon = if (isSelected) {
-                                    {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Check,
-                                            contentDescription = null,
-                                            tint = ConduitColors.Accent,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    }
-                                } else {
-                                    null
-                                },
+                            FilterMenuItem(
+                                label = label,
+                                icon = icon,
+                                selected = target == Pair(state.filter, localFilter) &&
+                                    (target != all || state.sources.isEmpty()),
                                 onClick = {
                                     filterMenuOpen = false
                                     onSelectFilter(target.first, target.second)
                                 },
                             )
                         }
+                        ChatSourceFilters(
+                            state = state,
+                            onSelect = onSelectSources,
+                            onShowInChats = {
+                                filterMenuOpen = false
+                                showInChatsOpen = true
+                            },
+                        )
                     }
+                    ShowInChatsMenu(
+                        expanded = showInChatsOpen,
+                        state = state,
+                        onHide = onHideSources,
+                        onDismiss = { showInChatsOpen = false },
+                    )
                 }
-
-                Spacer(Modifier.weight(1f))
 
                 Box {
                     ConduitControlCapsule {
@@ -2533,6 +2653,8 @@ private fun SessionRowWithMenu(
     needsApproval: Boolean,
     subtitle: String? = null,
     showSubtitle: Boolean = true,
+    /** The category a filed chat names where it isn't listed under its heading. */
+    category: String? = null,
     onOpen: () -> Unit,
     onAction: (SessionAction) -> Unit,
 ) {
@@ -2554,6 +2676,7 @@ private fun SessionRowWithMenu(
             needsApproval = needsApproval,
             subtitle = subtitle,
             showSubtitle = showSubtitle,
+            category = category,
         )
         ConduitDropdownMenu(
             expanded = menuOpen,
@@ -2639,6 +2762,23 @@ private fun SessionRowWithMenu(
                     onAction(if (done) SessionAction.MarkNotDone else SessionAction.MarkDone)
                 },
             )
+            if (SessionManagement.canFile(session)) {
+                DropdownMenuItem(
+                    text = { Text(tr("Category")) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.FolderOpen,
+                            contentDescription = null,
+                            tint = ConduitColors.TextSecondary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    },
+                    onClick = {
+                        menuOpen = false
+                        onAction(SessionAction.Category)
+                    },
+                )
+            }
             DropdownMenuItem(
                 text = { Text(tr("Rename…")) },
                 leadingIcon = {
@@ -2738,6 +2878,8 @@ internal fun SessionRow(
     subtitle: String? = null,
     /** Settings > Appearance > Show chat preview in session list. */
     showSubtitle: Boolean = true,
+    /** The category the chat is filed under, named before the preview. */
+    category: String? = null,
     showDivider: Boolean = true,
 ) {
     val context = LocalContext.current
@@ -2851,7 +2993,7 @@ internal fun SessionRow(
                 // Row 2: Live status glyph + preview + trailing status label.
                 // With the preview setting off the line goes entirely, unless
                 // a status word still has to show (issue #150).
-                if (showPreviewLine || needsApproval || isRunning) {
+                if (showPreviewLine || needsApproval || isRunning || category != null) {
                     val workingState = if (!needsApproval && isRunning && showPreviewLine) tr("Working") else null
                     Row(
                         modifier = Modifier
@@ -2876,6 +3018,23 @@ internal fun SessionRow(
                             isRunning -> ConduitOrb(
                                 state = OrbState.Working,
                                 displaySize = 14.dp,
+                            )
+                        }
+                        if (category != null) {
+                            Icon(
+                                imageVector = Icons.Rounded.FolderOpen,
+                                contentDescription = tr("Category"),
+                                tint = ConduitColors.TextSecondary,
+                                modifier = Modifier.size(13.dp),
+                            )
+                            Text(
+                                text = category,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                color = ConduitColors.TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.widthIn(max = 120.dp),
                             )
                         }
                         if (showPreviewLine) {
@@ -2933,10 +3092,8 @@ private fun sessionSourceTint(
 private fun sessionSourceIcon(session: SessionSummary): ImageVector {
     val src = session.source?.trim()?.lowercase(Locale.ROOT)
     return when (src) {
-        "voice" -> Icons.Rounded.Mic
-        "cron" -> Icons.Rounded.Schedule
         "desktop", "gui" -> Icons.Rounded.Computer
-        else -> Icons.Rounded.Forum
+        else -> session.chatSource.icon
     }
 }
 

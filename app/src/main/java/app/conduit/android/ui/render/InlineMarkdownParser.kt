@@ -17,6 +17,7 @@ import app.conduit.android.data.BotWorkLinks
 import app.conduit.android.data.isWebLink
 import app.conduit.android.launch.ConduitBotLink
 import app.conduit.android.launch.ConduitSessionLink
+import app.conduit.android.launch.VoiceSettingsLinkBus
 import java.util.Locale
 
 /**
@@ -693,9 +694,11 @@ object InlineMarkdownParser {
         if (colon <= 0) return null
         val scheme = trimmed.substring(0, colon).lowercase(Locale.US)
         if (scheme in SAFE_URL_SCHEMES) return trimmed
-        // Of the app's own links only a chat by id or a bot's chat opens from a message (#167):
+        // Of the app's own links only a chat by id, a bot's chat (#167) or Voice settings opens from a message:
         // a model's reply must not offer a tappable conduit://connect sign-in.
-        return trimmed.takeIf { ConduitSessionLink.parse(it) != null || ConduitBotLink.parse(it) != null }
+        return trimmed.takeIf {
+            ConduitSessionLink.parse(it) != null || ConduitBotLink.parse(it) != null || VoiceSettingsLinkBus.isLink(it)
+        }
     }
 
     /** Past the matching Desktop reference right at [start], when one sits there and ends before [end]. */

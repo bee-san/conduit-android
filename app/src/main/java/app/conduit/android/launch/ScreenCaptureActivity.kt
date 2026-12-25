@@ -3,6 +3,7 @@ package app.conduit.android.launch
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
@@ -105,8 +106,9 @@ object AskScreenIntent {
         limitMegabytes: Int = ChatDeviceSettings.attachmentLimitMegabytes(),
     ): StageResult {
         // Reject Conduit's own FileProvider authority so external callers cannot spoof-read private cache files.
+        // "0@" before the name is a user id Android skips.
         val ownAuthority = "${context.packageName}.fileprovider"
-        if (uri.authority?.equals(ownAuthority, ignoreCase = true) == true) {
+        if (uri.authority?.substringAfterLast('@').equals(ownAuthority, ignoreCase = true)) {
             return StageResult.Failed(unreadableImageMessage())
         }
         val resolver = context.contentResolver
@@ -260,7 +262,7 @@ class ScreenCaptureActivity : ComponentActivity() {
         if (consentLaunched) return
         val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as? MediaProjectionManager ?: return finishNoAnimation()
         consentLaunched = true
-        runCatching { captureLauncher.launch(manager.createScreenCaptureIntent()) }
+        runCatching { captureLauncher.launch(consentIntent(manager)) }
             .onFailure { finishNoAnimation() }
     }
 
@@ -274,6 +276,14 @@ class ScreenCaptureActivity : ComponentActivity() {
         awaitingCaptureId?.let(ScreenCaptureService::unregisterCaptureWaiter)
         super.onDestroy()
     }
+
+    /** Android 14+ offers one app first, which opens it over this activity: only the whole screen is asked for. */
+    private fun consentIntent(manager: MediaProjectionManager): Intent =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
+        } else {
+            manager.createScreenCaptureIntent()
+        }
 
     private fun configureMinimalTransparentWindow() {
         window?.apply {

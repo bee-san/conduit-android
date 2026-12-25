@@ -33,17 +33,19 @@ import okhttp3.OkHttpClient
  * (`VOICE_COMMUNICATION`), so the user can talk over the model.
  *
  * Not ported: jobs, approvals by voice, Show on Screen, chat finding, memory
- * recall, photos, spoken end phrases, thinking levels.
+ * recall, spoken end phrases, thinking levels.
  * **Not built or run:** see the PR.
  */
 class GeminiLiveConversationController(
     private val prefs: VoicePrefs,
     private val tokens: GeminiLiveTokenClient,
     private val chat: VoiceChatPort,
+    /** Whether the user lets this provider hear them: asked before every call (iOS `missingConsent`). */
+    private val hasConsent: () -> Boolean,
     private val languageTag: () -> String? = { null },
     private val http: OkHttpClient = OkHttpClient(),
     /** Gemini Live or Qwen Live: the same call, a different socket and voice. [tokens] must be the same provider's client. */
-    private val provider: DirectLiveProvider = tokens.provider,
+    val provider: DirectLiveProvider = tokens.provider,
     /** Grok only: opens the host's relay socket for one connection. */
     private val openRelay: (suspend (okhttp3.WebSocketListener) -> okhttp3.WebSocket?)? = null,
     /** Waiting screenshot or photo on the attached chat at setup time (Ask Hermes About Screen). */
@@ -87,6 +89,7 @@ class GeminiLiveConversationController(
     private var modelDone = true
     private var heardOpen = false
     private var repliedOpen = false
+    private var startJob: Job? = null
     private var askJob: Job? = null
     private var ending = false
     private var endJob: Job? = null
@@ -96,12 +99,13 @@ class GeminiLiveConversationController(
     private var userSpeaking = false
 
     override fun start() {
-        if (isActive) return
+        // Nothing reaches the provider, a credential for it included, until the user has allowed it.
+        if (isActive || !hasConsent()) return
         isActive = true
         isConnecting = true
         ending = false
         state = VoiceState.Thinking
-        scope.launch {
+        startJob = scope.launch {
             try {
                 val availability = tokens.availability()
                 if (!availability.isAvailable) {
@@ -156,6 +160,10 @@ class GeminiLiveConversationController(
     override fun onReady() {
         if (!isActive) return
         isConnecting = false
+        // A new connection was never sent the photo a waiting note says it saw.
+        notices.replaceAll {
+            if (it.text == GeminiLiveInstructions.PHOTO_SEEN_NOTICE) it.copy(text = GeminiLiveInstructions.pendingPictureNotice(SharedPictureKind.PHOTO)) else it
+        }
         if (microphone == null) {
             val mic = LiveMicrophone(
                 onChunk = { chunk -> session?.sendAudio(chunk) },
@@ -279,10 +287,19 @@ class GeminiLiveConversationController(
     private fun isBusyWithHermes() = askJob?.isActive == true
 
     /** Notifies an active live call quietly (`turnComplete = false`) when a screenshot arrives or is removed mid-call. */
-    fun notePendingPicture(notice: String) {
+    override fun notePendingPicture(notice: String) {
         if (!isActive || ending) return
         notices += QueuedNotice(notice, turnComplete = false)
         flushNotices()
+    }
+
+    /**
+     * A photo from the call screen's Camera, already waiting on the chat. A model that sees pictures is
+     * sent [jpeg] at once; any other hears that Hermes has it.
+     */
+    fun sharePhoto(jpeg: ByteArray?) {
+        val seen = jpeg != null && !ending && session?.sendPhoto(jpeg) == true
+        notePendingPicture(if (seen) GeminiLiveInstructions.PHOTO_SEEN_NOTICE else GeminiLiveInstructions.pendingPictureNotice(SharedPictureKind.PHOTO))
     }
 
     /** Hermes' news goes out only while the call is quiet: the model is done and the user isn't talking. */
@@ -357,6 +374,7 @@ class GeminiLiveConversationController(
         if (!isActive && session == null) return
         isActive = false
         isConnecting = false
+        startJob?.cancel()
         endJob?.cancel()
         askJob?.cancel()
         session?.stop(); session = null

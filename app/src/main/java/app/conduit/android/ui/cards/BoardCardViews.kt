@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -295,7 +296,7 @@ private fun TimelineStop(stop: CardTimelineStop, last: Boolean, onOpen: (String)
             stop.place?.let { place ->
                 Row(
                     modifier = Modifier
-                        .clip(CircleShape)
+                        .clip(RoundedCornerShape(8.dp))
                         .clickable { onOpen(place) }
                         .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -335,7 +336,8 @@ fun ChecklistCardView(card: ChecklistCard) {
                 fontWeight = FontWeight.SemiBold,
             )
             checklistGroups(card.checklist).forEach { (name, items) ->
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                // No spacing: each row's own padding keeps the items apart.
+                Column {
                     name?.let {
                         Text(
                             text = it.uppercase(),
@@ -365,9 +367,12 @@ private fun ChecklistRow(item: CardChecklistItem, done: Boolean, onToggle: () ->
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(CircleShape)
+            // A small corner: a fully round one grows with the row and cuts into the circle.
+            .clip(RoundedCornerShape(8.dp))
             .clickable(onClick = onToggle)
-            .padding(vertical = 6.dp),
+            .heightIn(min = 48.dp)
+            .wrapContentHeight()
+            .padding(vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.Top,
     ) {

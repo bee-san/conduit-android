@@ -248,7 +248,8 @@ class ScreenCaptureService : Service() {
                 is StageResult.Failed -> Handler(Looper.getMainLooper()).post { Toast.makeText(applicationContext, result.message, Toast.LENGTH_LONG).show() }
             }
         }
-        if (!delivered && completionSignaled.compareAndSet(false, true)) {
+        // A refused file has said why above; without a picture, finishService says so.
+        if (pngBytes != null && !delivered && completionSignaled.compareAndSet(false, true)) {
             completeCapture(this, activeCaptureId, ready = false)
         }
         finishService()
@@ -295,6 +296,9 @@ class ScreenCaptureService : Service() {
         if (!serviceFinished.compareAndSet(false, true)) return
         if (completionSignaled.compareAndSet(false, true)) {
             completeCapture(this, activeCaptureId, ready = false)
+            Handler(Looper.getMainLooper()).post {
+                Toast.makeText(applicationContext, tr("Conduit couldn't take the screenshot. Try again."), Toast.LENGTH_LONG).show()
+            }
         }
         val h: Handler?
         val thread: HandlerThread?

@@ -92,6 +92,18 @@ class ConnectionCardUiTest {
     }
 
     @Test
+    fun `the apps card opens Browse Apps with Hermes' suggestions`() {
+        val browsed = mutableListOf<List<String>>()
+        card = ConnectionActivity("op1", 1, emptyList(), suggested = listOf("gmail", "google_calendar"))
+        composeRule.setContent { MaterialTheme(typography = ConduitTypography) { ConnectionCard(card, answers::add, onBrowseApps = browsed::add) } }
+        composeRule.onNodeWithText("Google Calendar").assertExists()
+        composeRule.onNodeWithText("Browse Apps").performClick()
+        assertEquals(listOf(listOf("gmail", "google_calendar")), browsed)
+        card = card.copy(settled = true)
+        composeRule.onNodeWithText("Browse Apps").assertDoesNotExist()
+    }
+
+    @Test
     fun `a settled card has nothing to press`() {
         show("""{"name":"gmail","kind":"connector","action":"connect","state":"expired"}""")
         composeRule.onNodeWithContentDescription("Try Again Gmail").assertIsEnabled()

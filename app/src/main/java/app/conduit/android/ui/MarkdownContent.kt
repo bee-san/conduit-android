@@ -32,14 +32,20 @@ import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Text
+import androidx.compose.material3.TooltipAnchorPosition
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -52,12 +58,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.currentValueOf
+import androidx.compose.ui.node.requireLayoutCoordinates
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.relocation.BringIntoViewModifierNode
+import androidx.compose.ui.relocation.bringIntoView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -74,6 +92,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.conduit.android.data.ChatDeviceSettings
 import app.conduit.android.data.GroupMentions
+import app.conduit.android.data.MarkdownPlainText
 import app.conduit.android.data.ReplyPictures
 import app.conduit.android.data.tr
 import app.conduit.android.data.trf
@@ -81,6 +100,7 @@ import app.conduit.android.launch.BotLinkBus
 import app.conduit.android.launch.ConduitBotLink
 import app.conduit.android.launch.ConduitSessionLink
 import app.conduit.android.launch.SessionLinkBus
+import app.conduit.android.launch.VoiceSettingsLinkBus
 import app.conduit.android.proto.GroupMember
 import app.conduit.android.ui.render.CodeHighlighter
 import app.conduit.android.ui.render.CodePalette
@@ -254,11 +274,6 @@ fun MarkdownContent(
     mentionMembers: List<GroupMember> = emptyList(),
     /** Colour of a room @mention highlight. */
     mentionColor: Color = ConduitColors.Accent,
-    /**
-     * False when an enclosing bubble supplies the [SelectionContainer], so
-     * one selection covers the whole message instead of one block.
-     */
-    selectable: Boolean = true,
     /** The message's id; keys each widget card so a re-created card finds its record. */
     messageKey: String? = null,
     /** True only for an agent's chat reply: a ```conduit-app fence becomes a card that can save the app. */
@@ -267,44 +282,87 @@ fun MarkdownContent(
     miniAppProfile: String? = null,
     /** True only for an agent's words in the chat: a file its `MEDIA:` tag names becomes a card. */
     allowFileCards: Boolean = false,
+    /** What follows [content] in a collapsed reply; a quote cut there is still copied whole. */
+    cutOff: String = "",
 ) {
     val files = LocalReplyFiles.current.takeIf { allowFileCards }
     val segments = remember(content, files != null, isComplete) {
         splitMarkdown(content, files = files != null, complete = isComplete)
     }
     val colModifier = if (usesAccentSurface) modifier else modifier.fillMaxWidth()
-    CompositionLocalProvider(LocalBlockSelectable provides selectable, LocalReplyFiles provides files) {
-        Column(
-            modifier = colModifier,
-            verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
-        ) {
-            segments.forEachIndexed { index, seg ->
-                RenderSegment(
-                    seg = seg,
-                    textColor = textColor,
-                    usesAccentSurface = usesAccentSurface,
-                    readPreview = readPreview,
-                    isComplete = isComplete,
-                    imageLoader = imageLoader,
-                    resolvePicture = resolvePicture,
-                    pictureBaseUrl = pictureBaseUrl,
-                    onOpenPicture = onOpenPicture,
-                    videoClient = videoClient,
-                    readVideoBytes = readVideoBytes,
-                    downloadVideoFile = downloadVideoFile,
-                    compact = compact,
-                    mentionMembers = mentionMembers,
-                    mentionColor = mentionColor,
-                    widgetKey = messageKey?.let { "$it:$index" },
-                    allowMiniApps = allowMiniApps,
-                    miniAppProfile = miniAppProfile,
-                )
+    // Compose hands a tap on a link to this first. No activity takes the Voice settings link.
+    val uris = LocalUriHandler.current
+    val links = remember(uris) {
+        object : UriHandler {
+            override fun openUri(uri: String) = if (VoiceSettingsLinkBus.isLink(uri)) VoiceSettingsLinkBus.set() else uris.openUri(uri)
+        }
+    }
+    CompositionLocalProvider(LocalReplyFiles provides files, LocalUriHandler provides links) {
+        BlocksSelection(colModifier) {
+            Column(verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)) {
+                segments.forEachIndexed { index, seg ->
+                    val segment = @Composable {
+                        RenderSegment(
+                            seg = seg,
+                            textColor = textColor,
+                            usesAccentSurface = usesAccentSurface,
+                            readPreview = readPreview,
+                            isComplete = isComplete,
+                            imageLoader = imageLoader,
+                            resolvePicture = resolvePicture,
+                            pictureBaseUrl = pictureBaseUrl,
+                            onOpenPicture = onOpenPicture,
+                            videoClient = videoClient,
+                            readVideoBytes = readVideoBytes,
+                            downloadVideoFile = downloadVideoFile,
+                            compact = compact,
+                            mentionMembers = mentionMembers,
+                            mentionColor = mentionColor,
+                            widgetKey = messageKey?.let { "$it:$index" },
+                            allowMiniApps = allowMiniApps,
+                            miniAppProfile = miniAppProfile,
+                            cutOff = if (index == segments.lastIndex) cutOff else "",
+                        )
+                    }
+                    // Cards, players and pages show controls, not the message's words.
+                    val isText = seg is TextSegment || (seg is MiniAppSegment && !allowMiniApps)
+                    if (isText) segment() else DisableSelection(segment)
+                }
             }
         }
     }
 }
 
-private val LocalBlockSelectable = compositionLocalOf { true }
+/**
+ * One selection over all of a text's blocks, so a drag can cross them and Copy takes them
+ * together (iOS `MarkdownSelectionCoordinator`).
+ */
+@Composable
+private fun BlocksSelection(modifier: Modifier, content: @Composable () -> Unit) =
+    SelectionContainer(modifier.then(StayOnSelection), content)
+
+/**
+ * Starting a selection focuses its container, and Compose then scrolls all of the container into
+ * view, which moves a long message away under the finger. This drops that one request; focus
+ * from a keyboard still scrolls.
+ */
+private data object StayOnSelection : ModifierNodeElement<StayOnSelection.Node>() {
+    override fun create() = Node()
+    override fun update(node: Node) = Unit
+
+    class Node : Modifier.Node(), BringIntoViewModifierNode, CompositionLocalConsumerModifierNode {
+        override suspend fun bringIntoView(childCoordinates: LayoutCoordinates, boundsProvider: () -> Rect?) {
+            val own = requireLayoutCoordinates()
+            // Two modifiers of one layout share its parent.
+            val isContainer = childCoordinates.parentLayoutCoordinates == own.parentLayoutCoordinates
+            if (isContainer && currentValueOf(LocalInputModeManager).inputMode == InputMode.Touch) return
+            bringIntoView {
+                boundsProvider()?.takeIf { own.isAttached && childCoordinates.isAttached }
+                    ?.translate(own.localPositionOf(childCoordinates))
+            }
+        }
+    }
+}
 
 @Composable
 private fun RenderSegment(
@@ -326,6 +384,7 @@ private fun RenderSegment(
     widgetKey: String? = null,
     allowMiniApps: Boolean = false,
     miniAppProfile: String? = null,
+    cutOff: String = "",
 ) {
     // Settings › Chat's text size and font, read here so a message redraws
     // the moment either moves (a CompositionLocal would need ChatScreen).
@@ -362,7 +421,7 @@ private fun RenderSegment(
 
     when (seg) {
         is TextSegment -> {
-            val blocks = remember(seg.text) { MarkdownDocumentParser.parse(seg.text) }
+            val blocks = remember(seg.text, cutOff) { MarkdownDocumentParser.parse(seg.text, cutOff) }
             RenderMarkdownBlocks(
                 blocks = blocks,
                 bodyStyle = bodyStyle,
@@ -557,10 +616,10 @@ internal fun ReportMarkdown(body: String, modifier: Modifier = Modifier) {
         fontSize = ramp.bodySize,
         lineHeight = ramp.bodyLineHeight,
     )
-    Box(modifier) {
+    BlocksSelection(modifier) {
         when (val shown = drawn) {
             null -> Unit
-            is ReportBody.Plain -> SelectionContainer { Text(shown.text, style = bodyStyle) }
+            is ReportBody.Plain -> Text(shown.text, style = bodyStyle)
             is ReportBody.Blocks -> RenderMarkdownBlocks(
                 blocks = shown.blocks,
                 bodyStyle = bodyStyle,
@@ -582,19 +641,6 @@ internal fun ReportMarkdown(body: String, modifier: Modifier = Modifier) {
                 ramp = ramp,
             )
         }
-    }
-}
-
-/** Wraps a block in its own selection box unless an enclosing bubble selects across blocks. */
-@Composable
-private fun SelectableBlock(
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
-) {
-    if (LocalBlockSelectable.current) {
-        SelectionContainer(modifier = modifier, content = content)
-    } else {
-        content()
     }
 }
 
@@ -639,18 +685,16 @@ private fun RenderMarkdownBlocks(
                         InlineMarkdownParser.parse(block.text, palette, codeSpans)
                             .withMentionSpans(mentionMembers, mentionColor, codeSpans)
                     }
-                    SelectableBlock {
-                        LinkTapText(
-                            annotated = annotated,
-                            style = headingStyle,
-                            modifier = Modifier.padding(
-                                top = when {
-                                    block.level <= 2 -> if (ramp.compact) 2.dp else 4.dp
-                                    else -> if (ramp.compact) 1.dp else 2.dp
-                                },
-                            ),
-                        )
-                    }
+                    LinkTapText(
+                        annotated = annotated,
+                        style = headingStyle,
+                        modifier = Modifier.padding(
+                            top = when {
+                                block.level <= 2 -> if (ramp.compact) 2.dp else 4.dp
+                                else -> if (ramp.compact) 1.dp else 2.dp
+                            },
+                        ),
+                    )
                 }
 
                 is MarkdownBlock.Paragraph -> {
@@ -659,12 +703,10 @@ private fun RenderMarkdownBlocks(
                         InlineMarkdownParser.parse(block.text, palette, codeSpans)
                             .withMentionSpans(mentionMembers, mentionColor, codeSpans)
                     }
-                    SelectableBlock {
-                        LinkTapText(
-                            annotated = annotated,
-                            style = bodyStyle,
-                        )
-                    }
+                    LinkTapText(
+                        annotated = annotated,
+                        style = bodyStyle,
+                    )
                 }
 
                 is MarkdownBlock.CodeBlock -> {
@@ -722,7 +764,8 @@ private fun RenderMarkdownBlocks(
                     )
                 }
 
-                is MarkdownBlock.Image -> {
+                // Not words: a long press on a file card opens its own menu.
+                is MarkdownBlock.Image -> DisableSelection {
                     // A Markdown picture naming a video is a video: Coil would
                     // draw nothing for it, so it plays instead of vanishing.
                     // Audio/documents take neither path: name the file instead
@@ -871,14 +914,17 @@ private fun ConduitListBlock(
                         )
                     }
                     item.ordered -> {
-                        Text(
-                            text = item.marker,
-                            style = bodyStyle.tabularNumbers().copy(
-                                color = orderedMarkerColor,
-                                fontWeight = FontWeight.Medium,
-                            ),
-                            modifier = Modifier.widthIn(min = 22.dp),
-                        )
+                        // Copied text would put the number on a line of its own.
+                        DisableSelection {
+                            Text(
+                                text = item.marker,
+                                style = bodyStyle.tabularNumbers().copy(
+                                    color = orderedMarkerColor,
+                                    fontWeight = FontWeight.Medium,
+                                ),
+                                modifier = Modifier.widthIn(min = 22.dp),
+                            )
+                        }
                     }
                     else -> {
                         val bulletTopPadding = (bodyStyle.lineHeight.value * 0.36f).coerceIn(7f, 12f).dp
@@ -907,20 +953,11 @@ private fun ConduitListBlock(
                     }
                 }
                 val itemModifier = if (usesAccentSurface) Modifier else Modifier.weight(1f)
-                if (LocalBlockSelectable.current) {
-                    SelectionContainer(modifier = itemModifier) {
-                        LinkTapText(
-                            annotated = annotated,
-                            style = bodyStyle,
-                        )
-                    }
-                } else {
-                    LinkTapText(
-                        annotated = annotated,
-                        style = bodyStyle,
-                        modifier = itemModifier,
-                    )
-                }
+                LinkTapText(
+                    annotated = annotated,
+                    style = bodyStyle,
+                    modifier = itemModifier,
+                )
             }
         }
     }
@@ -968,7 +1005,7 @@ private fun ConduitBlockQuoteCard(
     } else {
         ConduitColors.Accent.copy(alpha = 0.78f)
     }
-    Box(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 2.dp)
@@ -980,38 +1017,81 @@ private fun ConduitBlockQuoteCard(
                     color = barColor,
                     size = Size(width = 3.5.dp.toPx(), height = size.height),
                 )
-            }
-            .padding(start = 15.5.dp, end = 12.dp, top = 9.dp, bottom = 9.dp),
+            },
     ) {
-        if (block.blocks.isNotEmpty()) {
-            // A quoted tag is an example, not a file.
-            CompositionLocalProvider(LocalReplyFiles provides null) {
-                RenderMarkdownBlocks(
-                    blocks = block.blocks,
-                    bodyStyle = quoteStyle,
-                    textColor = quoteColor,
-                    scale = scale,
-                    bodyFamily = bodyFamily,
-                    palette = quotePalette,
-                    usesAccentSurface = usesAccentSurface,
-                    imageLoader = imageLoader,
-                    resolvePicture = resolvePicture,
-                    pictureBaseUrl = pictureBaseUrl,
-                    onOpenPicture = onOpenPicture,
-                    videoClient = videoClient,
-                    readVideoBytes = readVideoBytes,
-                    downloadVideoFile = downloadVideoFile,
-                    ramp = ramp,
-                    mentionMembers = mentionMembers,
-                    mentionColor = mentionColor,
-                )
-            }
-        } else {
-            SelectableBlock {
+        Box(Modifier.weight(1f).padding(start = 15.5.dp, top = 9.dp, bottom = 9.dp)) {
+            if (block.blocks.isNotEmpty()) {
+                // A quoted tag is an example, not a file.
+                CompositionLocalProvider(LocalReplyFiles provides null) {
+                    RenderMarkdownBlocks(
+                        blocks = block.blocks,
+                        bodyStyle = quoteStyle,
+                        textColor = quoteColor,
+                        scale = scale,
+                        bodyFamily = bodyFamily,
+                        palette = quotePalette,
+                        usesAccentSurface = usesAccentSurface,
+                        imageLoader = imageLoader,
+                        resolvePicture = resolvePicture,
+                        pictureBaseUrl = pictureBaseUrl,
+                        onOpenPicture = onOpenPicture,
+                        videoClient = videoClient,
+                        readVideoBytes = readVideoBytes,
+                        downloadVideoFile = downloadVideoFile,
+                        ramp = ramp,
+                        mentionMembers = mentionMembers,
+                        mentionColor = mentionColor,
+                    )
+                }
+            } else {
                 Text(text = block.rawText, style = quoteStyle)
             }
         }
+        if (block.wholeText.isNotEmpty()) CopyQuoteButton(block.wholeText, if (usesAccentSurface) quoteColor else ConduitColors.TextTertiary)
     }
+}
+
+/** Copies a whole quote as plain text, as a message's own Copy does. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CopyQuoteButton(quote: String, tint: Color) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    var copyPulse by rememberCopyPulse(quote)
+    val copied = copyPulse > 0
+    DisableSelection {
+        TooltipBox(
+            positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+            tooltip = { PlainTooltip { Text(tr("Copy quote")) } },
+            state = rememberTooltipState(),
+            modifier = Modifier.padding(4.dp),
+        ) {
+            SmallActionButton(
+                contentDescription = if (copied) tr("Copied") else tr("Copy quote"),
+                icon = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
+                tint = tint,
+                onClick = {
+                    context.getSystemService(ClipboardManager::class.java)
+                        ?.setPrimaryClip(ClipData.newPlainText("Quote", MarkdownPlainText.forCopy(quote)))
+                    Haptics.success(view)
+                    copyPulse++
+                },
+            )
+        }
+    }
+}
+
+/** Counts the copies of [key]; back to 0 a moment after the last one, so a button can show its check. */
+@Composable
+private fun rememberCopyPulse(key: Any): MutableIntState {
+    val pulse = remember(key) { mutableIntStateOf(0) }
+    LaunchedEffect(pulse.intValue) {
+        if (pulse.intValue > 0) {
+            delay(1_500L)
+            pulse.intValue = 0
+        }
+    }
+    return pulse
 }
 
 @Composable
@@ -1081,15 +1161,13 @@ private fun ConduitTableBlock(
                                 .withMentionSpans(mentionMembers, mentionColor, codeSpans)
                         }
                         val align = block.alignments.getOrNull(colIdx).toTextAlign()
-                        SelectableBlock {
-                            LinkTapText(
-                                annotated = annotated,
-                                style = headerStyle.copy(textAlign = align),
-                                modifier = Modifier
-                                    .widthIn(min = 104.dp, max = 220.dp)
-                                    .padding(horizontal = 10.dp, vertical = 9.dp),
-                            )
-                        }
+                        LinkTapText(
+                            annotated = annotated,
+                            style = headerStyle.copy(textAlign = align),
+                            modifier = Modifier
+                                .widthIn(min = 104.dp, max = 220.dp)
+                                .padding(horizontal = 10.dp, vertical = 9.dp),
+                        )
                     }
                 }
                 HorizontalDivider(thickness = 0.5.dp, color = borderColor)
@@ -1108,15 +1186,13 @@ private fun ConduitTableBlock(
                                     .withMentionSpans(mentionMembers, mentionColor, codeSpans)
                             }
                             val align = block.alignments.getOrNull(colIdx).toTextAlign()
-                            SelectableBlock {
-                                LinkTapText(
-                                    annotated = annotated,
-                                    style = cellStyle.copy(textAlign = align),
-                                    modifier = Modifier
-                                        .widthIn(min = 104.dp, max = 220.dp)
-                                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                                )
-                            }
+                            LinkTapText(
+                                annotated = annotated,
+                                style = cellStyle.copy(textAlign = align),
+                                modifier = Modifier
+                                    .widthIn(min = 104.dp, max = 220.dp)
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                            )
                         }
                     }
                     if (rIdx < shownRows.lastIndex) {
@@ -1217,11 +1293,13 @@ private fun ConduitDetailsBlock(
                 tint = accent,
                 modifier = Modifier.size(18.dp).rotate(rotation),
             )
-            Text(
-                text = block.summary.ifBlank { tr("Details") },
-                style = bodyStyle.copy(fontWeight = FontWeight.SemiBold),
-                modifier = Modifier.weight(1f),
-            )
+            DisableSelection {
+                Text(
+                    text = block.summary.ifBlank { tr("Details") },
+                    style = bodyStyle.copy(fontWeight = FontWeight.SemiBold),
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
         if (expanded && block.blocks.isNotEmpty()) {
             HorizontalDivider(thickness = 0.5.dp, color = dividerColor)
@@ -1291,6 +1369,8 @@ private fun LinkTapText(
                     SessionLinkBus.set(sessionLink)
                 } else if (botLink != null) {
                     BotLinkBus.set(botLink)
+                } else if (url != null && VoiceSettingsLinkBus.isLink(url)) {
+                    VoiceSettingsLinkBus.set()
                 } else if (url != null) {
                     runCatching {
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
@@ -1505,14 +1585,8 @@ private fun ConduitCodeBlock(
     val view = LocalView.current
     val isDark = AppearanceSettings.isDark
 
-    var copyPulse by remember(code) { mutableIntStateOf(0) }
+    var copyPulse by rememberCopyPulse(code)
     val copied = copyPulse > 0
-    LaunchedEffect(copyPulse) {
-        if (copyPulse > 0) {
-            delay(1_500L)
-            copyPulse = 0
-        }
-    }
 
     val allLines = remember(code) { code.split('\n') }
     val needsPreview = remember(code, allLines) {
@@ -1622,16 +1696,14 @@ private fun ConduitCodeBlock(
                 .horizontalScroll(rememberScrollState())
                 .padding(12.dp),
         ) {
-            SelectableBlock {
-                Text(
-                    text = highlighted,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = CODE_TEXT_SIZE * device.textSize.scale,
-                    lineHeight = CODE_LINE_HEIGHT * device.textSize.scale,
-                    softWrap = false,
-                    color = palette.plain,
-                )
-            }
+            Text(
+                text = highlighted,
+                fontFamily = FontFamily.Monospace,
+                fontSize = CODE_TEXT_SIZE * device.textSize.scale,
+                lineHeight = CODE_LINE_HEIGHT * device.textSize.scale,
+                softWrap = false,
+                color = palette.plain,
+            )
         }
         if (hasMoreCode) {
             HorizontalDivider(thickness = 0.5.dp, color = dividerColor)

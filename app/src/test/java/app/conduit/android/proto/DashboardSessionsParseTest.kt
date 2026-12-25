@@ -43,6 +43,19 @@ class DashboardSessionsParseTest {
     """.trimIndent()
 
     @Test
+    fun `a compacted chat's row keeps its lineage`() {
+        val row = Parse.dashboardSessions(
+            json.parseToJsonElement(
+                """{"sessions":[{"id":"tip","profile":"work","message_count":3,"_lineage_root_id":"root","_lineage_ids":["root","mid","tip",null]}]}""",
+            ).jsonObject,
+            "work",
+        ).single()
+
+        assertEquals("root", row.pinId)
+        assertEquals(setOf("root", "mid", "tip"), row.pinIds)
+    }
+
+    @Test
     fun `a profile listing row reads the fields the chat list draws`() {
         val row = Parse.dashboardSessions(
             json.parseToJsonElement("""{"sessions":[$workRow],"total":1,"limit":200,"offset":0,"errors":[]}""")

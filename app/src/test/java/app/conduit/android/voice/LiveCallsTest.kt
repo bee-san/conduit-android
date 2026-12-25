@@ -15,6 +15,7 @@ import app.conduit.android.ui.ChatViewModel
 import app.conduit.android.ui.FakeConnection
 import app.conduit.android.voice.history.VoiceCallStore
 import app.conduit.android.voice.history.VoiceHistoryApi
+import app.conduit.android.voice.live.DirectLiveProvider
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
@@ -61,14 +62,17 @@ class LiveCallsTest {
     }
 
     private inner class Host : LiveCallHost {
-        override val prefs = VoicePrefs(RuntimeEnvironment.getApplication()).apply { voiceMode = VoiceMode.GeminiLive }
+        override val prefs = VoicePrefs(RuntimeEnvironment.getApplication()).apply {
+            voiceMode = VoiceMode.GeminiLive
+            for (mode in VoiceMode.entries) mode.voiceGoesTo?.let { setLiveConsent(it, granted = true) }
+        }
         override val saveScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         override val store = VoiceCallStore(storage, { VoiceHistoryApi(plugin) }, { "home" }, { "default" })
         val made = mutableListOf<FakeVoiceCall>()
         var audioHeld = false
         var inBackground = false
         override fun dashboard() = "home"
-        override fun createCall(viewModel: ChatViewModel, earlier: suspend () -> String) =
+        override fun createCall(viewModel: ChatViewModel, answered: AnsweredCall?, earlier: suspend () -> String) =
             FakeVoiceCall(earlier).also { made += it }
         override fun holdAudio(held: Boolean) { audioHeld = held }
         override fun runInBackground(running: Boolean) { inBackground = running }
@@ -216,10 +220,95 @@ class LiveCallsTest {
         assertNull(saves.single()["chat_id"])
         assertEquals(listOf("Voice call resumed", "And bread?"), texts(saves.single()))
 
+        host.prefs.voiceMode = VoiceMode.GptLive
+        assertEquals("saved", calls.savedCall(chat))
         host.prefs.voiceMode = VoiceMode.Classic
         assertNull("Classic has no call to resume", calls.savedCall(chat))
         host.prefs.voiceMode = VoiceMode.LocalLive
         assertNull("Local Live talks in the chat itself", calls.savedCall(chat))
+    }
+
+    @Test fun `a GPT-Live call is saved as one`() {
+        host.prefs.voiceMode = VoiceMode.GptLive
+        val (call, voice) = begin()
+        assertTrue(call.canMinimise)
+        voice.transcript.heard("Hello")
+        calls.end()
+        waitFor("the save") { saves.size == 1 }
+        assertEquals("gpt-live", saves.single()["engine"]!!.jsonPrimitive.content)
+    }
+
+    @Test fun `taking back the provider's permission ends a call in its bar`() {
+        val (_, voice) = begin()
+        calls.minimise()
+        host.prefs.setLiveConsent(DirectLiveProvider.Qwen, granted = false)
+        idle()
+        assertTrue("another provider's", voice.isActive)
+        host.prefs.setLiveConsent(DirectLiveProvider.Gemini, granted = false)
+        idle()
+        assertNull(calls.current)
+        assertTrue(voice.released)
+    }
+
+    @Test fun `a call still asking for permission has nothing to go on with`() {
+        val viewModel = chat()
+        calls.chatShown("screen", viewModel)
+        val call = calls.open(viewModel, ChatViewModelOwner())
+        assertFalse(call.canMinimise)
+        idle(60_000)
+        assertEquals("its clock starts with the call", 0, call.elapsedSeconds)
+        calls.chatLeft("screen", viewModel, recreating = false)
+        assertNull(calls.current)
+    }
+
+    @Test fun `without its service a call doesn't listen off screen`() {
+        val (_, voice) = begin()
+        host.inBackground = false
+        calls.onServiceRefused()
+        assertFalse("Conduit is on screen", voice.isMicrophonePaused)
+        calls.onForegroundChanged(false)
+        assertTrue(voice.isMicrophonePaused)
+        calls.onForegroundChanged(true)
+        assertTrue("asked for again", host.inBackground)
+
+        voice.listen()
+        calls.onForegroundChanged(false)
+        assertFalse("the service runs this time", voice.isMicrophonePaused)
+        calls.onServiceRefused()
+        assertTrue("refused after Conduit left the screen", voice.isMicrophonePaused)
+    }
+
+    @Test fun `Classic doesn't listen off screen without the service either`() {
+        host.prefs.voiceMode = VoiceMode.Classic
+        host.prefs.keepListeningWhenLocked = true
+        val (_, voice) = begin()
+        calls.onServiceRefused()
+        calls.onForegroundChanged(false)
+        assertTrue(voice.isMicrophonePaused)
+    }
+
+    @Test fun `an answered call Android's call system doesn't show can't be forgotten either`() {
+        val ring = IncomingCalls.Ring(
+            call = HermesCallRequest("ring_12345678", null, null, listOf("chat")),
+            botName = "Hermes", sessionId = "chat", profile = null, dashboardId = "home", line = null, sentAtMillis = null,
+        )
+        calls.start(calls.open(chat(), ChatViewModelOwner(), AnsweredCall(ring, null, null)))
+        calls.onForegroundChanged(false)
+        idle(Duration.ofMinutes(6).toMillis())
+        assertNull(calls.current)
+    }
+
+    @Test fun `work begun on the sheet goes on when it is put away and stops with the call`() {
+        val (call, _) = begin()
+        var added = 0
+        calls.launchDuring(call) { kotlinx.coroutines.delay(1_000); added++ }
+        calls.minimise()
+        idle(1_100)
+        assertEquals(1, added)
+        calls.launchDuring(call) { kotlinx.coroutines.delay(1_000); added++ }
+        calls.end()
+        idle(1_100)
+        assertEquals(1, added)
     }
 
     @Test fun `the model hanging up ends the call`() {

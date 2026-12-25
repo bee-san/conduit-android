@@ -253,7 +253,8 @@ fun PulseScreen(
     var showSettings by remember(initialShowSettings) { mutableStateOf(initialShowSettings) }
     var scrollSettingsToQuiet by remember { mutableStateOf(false) }
 
-    BackHandler(onBack = {
+    // As a tab there is no page to leave: Back is the shell's, so it can close the app from a first tab.
+    BackHandler(enabled = showBackButton || (showSettings && !initialShowSettings), onBack = {
         if (showSettings && !initialShowSettings) {
             showSettings = false
             scrollSettingsToQuiet = false

@@ -1,6 +1,9 @@
 package app.conduit.android.computer
 
+import app.conduit.android.data.InMemoryRegistryStorage
 import app.conduit.android.data.SavedDashboardEntry
+import app.conduit.android.net.CustomHeader
+import app.conduit.android.net.CustomHeaderStore
 import app.conduit.android.push.NotificationE2E
 import com.google.crypto.tink.subtle.AesGcmJce
 import com.google.crypto.tink.subtle.Hkdf
@@ -9,6 +12,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -56,6 +60,10 @@ internal fun pageFromComputer(plaintext: String, computer: ByteArray, phoneKey: 
 
 /** The codes, seal and words must agree with Conduit for desktop (`src/main/pairCrypto.ts`); iOS has the same vectors. */
 class ComputerPairingTest {
+    @After fun tearDown() {
+        CustomHeaderStore.shared = CustomHeaderStore { InMemoryRegistryStorage() }
+    }
+
     @Test
     fun `a desktop code is read with what it is for`() {
         val link = ComputerLink.parse(" ${computerCode()} ")!!
@@ -162,6 +170,25 @@ class ComputerPairingTest {
         assertEquals(mapOf("CF-Access-Client-Id" to "id.access", "CF-Access-Client-Secret" to "shh"), headers(secure))
         assertNull(headers(secure.copy(baseUrl = "http://192.168.1.20:9119")))
         assertNull(headers(secure.copy(cfClientSecret = "")))
+    }
+
+    @Test
+    fun `a proxy's extra headers go along over https only, and the Cloudflare Access token wins`() {
+        val server = "https://a.example"
+        CustomHeaderStore.shared = CustomHeaderStore { InMemoryRegistryStorage() }.apply {
+            setHeaders(server, listOf(CustomHeader(" X-Pangolin ", "p"), CustomHeader("cf-access-client-id", "stale"), CustomHeader("Cookie", "x")))
+        }
+        val plain = SavedDashboardEntry("a", server, modeType = "token", token = "t")
+        val headers = { dashboard: SavedDashboardEntry -> ComputerPairing.choices(listOf(dashboard), null).single().host?.headers }
+
+        // A name Conduit refuses (Cookie) stays here.
+        assertEquals(mapOf("X-Pangolin" to "p", "cf-access-client-id" to "stale"), headers(plain))
+        assertEquals(
+            mapOf("X-Pangolin" to "p", "CF-Access-Client-Id" to "id.access", "CF-Access-Client-Secret" to "shh"),
+            headers(plain.copy(cfClientId = "id.access", cfClientSecret = "shh")),
+        )
+        assertNull(headers(plain.copy(baseUrl = "http://a.example")))
+        assertNull(headers(plain.copy(baseUrl = "https://b.example")))
     }
 
     @Test

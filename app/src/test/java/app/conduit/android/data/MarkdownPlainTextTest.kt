@@ -58,6 +58,18 @@ class MarkdownPlainTextTest {
     }
 
     @Test
+    fun `forCopy keeps code inside quotes and drops only the quote's own marks`() {
+        val nested = "> > ```text\n> > **literal**\n> >\n> >   > $ run\n> > ```\n> > **after**"
+        val copied = "**literal**\n\n  > $ run\nafter"
+        assertEquals(copied, MarkdownPlainText.forCopy(nested))
+        // What the outer quote's Copy button passes on.
+        assertEquals(copied, MarkdownPlainText.forCopy(nested.lines().joinToString("\n") { it.removePrefix("> ") }))
+        // Code without a closing fence ends with its quote.
+        assertEquals("a*b*\nbold", MarkdownPlainText.forCopy("> > ```\n> > a*b*\n> **bold**"))
+        assertEquals("> **a**", MarkdownPlainText.forCopy("```\n> **a**\n```"))
+    }
+
+    @Test
     fun `forCopy leaves plain text and empty strings clean`() {
         assertEquals("plain text", MarkdownPlainText.forCopy("plain text"))
         assertEquals("", MarkdownPlainText.forCopy(""))

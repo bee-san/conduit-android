@@ -5,6 +5,7 @@ import app.conduit.android.data.trf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.conduit.android.data.BotWorkStore
+import app.conduit.android.data.ChatCategoriesStore
 import app.conduit.android.data.CredentialStore
 import app.conduit.android.data.ProjectAcrossProfiles
 import app.conduit.android.data.ProjectOrder
@@ -92,6 +93,8 @@ class ProjectsViewModel(
     private val connection: ConduitConnection,
     private val credentialStore: CredentialStore,
     private val botWorkStore: BotWorkStore? = null,
+    /** App-scoped chat categories; null = feature off, as tests keep it. */
+    private val categoryStore: ChatCategoriesStore? = null,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ProjectsUiState())
@@ -253,8 +256,10 @@ class ProjectsViewModel(
     /** Delete a chat on a project's page; the page reads again after (iOS `deleteSession`). */
     suspend fun deleteSession(session: SessionSummary): Boolean {
         val profile = session.profile?.takeIf { it.isNotBlank() } ?: currentProfile
+        val dashboard = categoryStore?.dashboardId
         return try {
             connection.deleteSession(session.id, profile)
+            categoryStore?.forgetChat(session.pinIds, profile, dashboard)
             true
         } catch (t: CancellationException) {
             throw t

@@ -18,6 +18,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -41,6 +43,8 @@ import app.conduit.android.ui.theme.ConduitColors
 import app.conduit.android.ui.theme.ConduitSettingsCard
 import app.conduit.android.ui.theme.SettingsNoticeBanner
 import app.conduit.android.ui.theme.SettingsSubpageScaffold
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** A header being edited. A class, so that rows are told apart by identity and not by what is typed. */
 private class HeaderRow(saved: CustomHeader) {
@@ -57,14 +61,25 @@ internal fun extraHeadersIntro(): String =
     tr("For reverse proxies such as Pangolin, Traefik, or nginx that check a header. Sent only to this server, over HTTPS.")
 
 /**
+ * What is saved for [serverUrl], or null for the moment it takes to open the
+ * encrypted file, which happens off the main thread.
+ */
+@Composable
+internal fun savedExtraHeaders(serverUrl: String): List<CustomHeader>? {
+    val store = CustomHeaderStore.shared
+    val saved by store.saved.collectAsState()
+    LaunchedEffect(store) { withContext(Dispatchers.IO) { store.load() } }
+    return saved?.let { store.headers(serverUrl) }
+}
+
+/**
  * The extra headers sent to one server (iOS `CustomHeadersEditorSheet`), opened
  * from the sign-in screen and Settings > Connection. Back leaves without saving.
  */
 @Composable
 fun CustomHeadersScreen(serverUrl: String, onClose: () -> Unit) {
-    val rows = remember(serverUrl) {
-        CustomHeaderStore.shared.headers(serverUrl).map(::HeaderRow).toMutableStateList()
-    }
+    val saved = savedExtraHeaders(serverUrl)
+    val rows = remember(serverUrl, saved != null) { saved.orEmpty().map(::HeaderRow).toMutableStateList() }
     val origin = CustomHeaderPolicy.origin(serverUrl)
 
     fun problem(row: HeaderRow): String? = when {
@@ -88,7 +103,8 @@ fun CustomHeadersScreen(serverUrl: String, onClose: () -> Unit) {
                 SettingsNoticeBanner(tr("Extra headers are only sent over HTTPS. Enter an https:// server address first."))
             }
         }
-        item(key = "headers") {
+        // Not before the saved ones are there: Save would replace them.
+        if (saved != null) item(key = "headers") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 rows.forEachIndexed { index, row ->
                     key(row) { HeaderCard(row, index + 1, problem(row), onRemove = { rows.remove(row) }) }

@@ -129,6 +129,23 @@ class DashboardSignInDiscoveryTest {
     }
 
     @Test
+    fun `a refusal while looking the dashboard up is not about a password`() = runTest {
+        for (code in listOf(401, 403)) {
+            val lookups = listOf<suspend (DashboardAuth) -> Unit>(
+                { it.status() }, { it.discovery() }, { it.passwordProvider() },
+            )
+            for (lookup in lookups) {
+                server.enqueue(MockResponse().setResponseCode(code))
+                assertEquals(AuthError.AccessDenied, runCatching { lookup(auth()) }.exceptionOrNull())
+            }
+            // The provider list names no sign-in and the status that could name one is refused.
+            server.enqueue(json("""{"providers":[]}"""))
+            server.enqueue(MockResponse().setResponseCode(code))
+            assertEquals(AuthError.AccessDenied, runCatching { auth().discovery() }.exceptionOrNull())
+        }
+    }
+
+    @Test
     fun `503 provider list with the session token provider is token only`() = runTest {
         server.enqueue(MockResponse().setResponseCode(503).setBody("""{"detail":"no auth providers registered"}"""))
         server.enqueue(json("""{"auth_providers":["session-token"]}"""))

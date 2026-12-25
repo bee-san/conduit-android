@@ -458,7 +458,8 @@ are listed; iOS equivalents sit in the same roles.
   checkmark "Copied"; Android holds it for 1.5 s), syntax-highlighted
   monospace body on a recessed fill (near-black in dark, `#F3F5FB` in
   light, translucent black on accent), and a "Show more" footer for
-  previewed blocks. Oversized content slices behind "Show more"
+  previewed blocks. Quotes on Android have the same Copy as an icon in
+  the top corner. Oversized content slices behind "Show more"
   rather than stretching the column; Android also pages tables and
   caps cell length.
   Formulas and diagrams render in web content tinted to the text

@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
@@ -23,7 +24,7 @@ import app.conduit.android.ui.LiquidOrbFramePolicy
 import app.conduit.android.ui.readThermalStatus
 import app.conduit.android.ui.registerThermalListener
 import app.conduit.android.ui.theme.ConduitColors
-import app.conduit.android.ui.theme.rememberReduceMotion
+import app.conduit.android.ui.theme.isReduceMotionEnabled
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.util.Locale
 
@@ -70,14 +71,16 @@ private object DeviceMotionObserver {
 @Composable
 fun rememberDeviceMotionAllowed(): Boolean {
     val context = LocalContext.current
-    val reduceMotion = rememberReduceMotion()
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val resumed = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+    // Read again on each return: animations are turned off in Settings, away from the app.
+    val reduceMotion = remember(context, resumed) { isReduceMotionEnabled(context) }
     DisposableEffect(context) {
         DeviceMotionObserver.retain(context)
         onDispose { DeviceMotionObserver.release() }
     }
     val deviceAllows by DeviceMotionObserver.allowsMotion.collectAsState()
-    return !reduceMotion && lifecycleState.isAtLeast(Lifecycle.State.RESUMED) && deviceAllows
+    return !reduceMotion && resumed && deviceAllows
 }
 
 /** Activity-mapped working-blue orb (iOS `ConduitOrb.swift`). Always pair with readable text. */

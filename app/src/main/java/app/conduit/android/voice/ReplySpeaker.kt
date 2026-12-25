@@ -72,6 +72,8 @@ class ReplySpeaker(
     @Volatile private var pcm: PcmStreamPlayer? = null
     private var pcmDiscarded = false
     private var player: MediaPlayer? = null
+    /** Paused or started while it still loads, a player fails: until then only [isPaused] changes. */
+    private var playerReady = false
     private var playerFile: File? = null
     @Volatile private var startedSpeaking = false
 
@@ -310,7 +312,7 @@ class ReplySpeaker(
             p.pause()
             return
         }
-        runCatching { player?.pause() }
+        if (playerReady) runCatching { player?.pause() }
     }
 
     fun resume() {
@@ -328,7 +330,8 @@ class ReplySpeaker(
         }
         val gen = generation
         runCatching {
-            val p = player ?: return@runCatching
+            val p = player?.takeIf { playerReady } ?: return@runCatching
+            runCatching { p.playbackParams = p.playbackParams.setSpeed(rate) }
             p.start()
             started(gen)
         }
@@ -337,6 +340,13 @@ class ReplySpeaker(
     fun stop() {
         if (!isSpeaking && current == null && player == null && pcm == null && deviceStream == null) return
         stopInternal()
+    }
+
+    /** Swaps callbacks without stopping audio; returns whether sound started, or null if idle. */
+    fun transferCallbacks(onStart: () -> Unit, onEnd: (Outcome) -> Unit): Boolean? = synchronized(playerLock) {
+        if (!isSpeaking) return null
+        this.onStart = onStart; this.onEnd = onEnd
+        startedSpeaking || pcm?.hasPlaybackStarted() == true
     }
 
     fun shutdown() {
@@ -735,7 +745,7 @@ class ReplySpeaker(
                     return@suspendCancellableCoroutine
                 }
                 val p = MediaPlayer()
-                player = p
+                player = p; playerReady = false
                 playerFile = file
                 var settled = false
                 fun deleteFile() {
@@ -778,8 +788,10 @@ class ReplySpeaker(
                     p.setDataSource(file.absolutePath)
                     p.setOnPreparedListener { mp ->
                         if (gen != generation || !continuation.isActive) return@setOnPreparedListener
-                        runCatching { mp.playbackParams = mp.playbackParams.setSpeed(rate) }
+                        playerReady = true
+                        // Being given a speed starts a prepared player, so a paused one gets it on resume.
                         if (isPaused) return@setOnPreparedListener
+                        runCatching { mp.playbackParams = mp.playbackParams.setSpeed(rate) }
                         try {
                             mp.start()
                             started(gen)

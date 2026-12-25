@@ -1,6 +1,14 @@
 package app.conduit.android.voice
 
 import android.content.Context
+import app.conduit.android.voice.live.DirectLiveProvider
+import app.conduit.android.voice.live.GptLiveBilling
+import app.conduit.android.voice.live.GptLiveProvider
+import app.conduit.android.voice.live.LiveVoiceProvider
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 /**
  * This phone's voice choices (iOS keeps them in `UserDefaults`:
@@ -81,6 +89,52 @@ class VoicePrefs(context: Context) {
     var liveAnswerLength: String
         get() = prefs.getString("liveAnswerLength", null) ?: "standard"
         set(value) = prefs.edit().putString("liveAnswerLength", value).apply()
+
+    /** Who pays for GPT-Live calls (iOS `gptLiveBilling`): the ChatGPT plan until the user confirms the API key. */
+    var gptLiveBilling: GptLiveBilling
+        get() = GptLiveBilling.of(prefs.getString("gptLiveBilling", null))
+        set(value) = prefs.edit().putString("gptLiveBilling", value.key).apply()
+
+    /** GPT-Live's voice on the ChatGPT plan, and on the API key, which has other voices; null uses the host's. */
+    var gptLiveVoice: String?
+        get() = prefs.getString("gptLiveVoice", null)
+        set(value) = prefs.edit().putString("gptLiveVoice", value).apply()
+
+    var gptLiveApiVoice: String?
+        get() = prefs.getString("gptLiveApiVoice", null)
+        set(value) = prefs.edit().putString("gptLiveApiVoice", value).apply()
+
+    /** The minutes an API-key call may run; 0 is no limit (iOS `GPTLiveAPICallLimit`). */
+    var gptLiveApiMaxMinutes: Int
+        get() = prefs.getInt("gptLiveApiMaxMinutes", 20)
+        set(value) = prefs.edit().putInt("gptLiveApiMaxMinutes", value).apply()
+
+    /** Calls Hermes places may use the API key too. Off: nobody pays per minute for a call they didn't start. */
+    var gptLiveApiHermesCalls: Boolean
+        get() = prefs.getBoolean("gptLiveApiHermesCalls", false)
+        set(value) = prefs.edit().putBoolean("gptLiveApiHermesCalls", value).apply()
+
+    /** GPT-Live speaks as the profile's SOUL.md persona. Off until turned on: it sends SOUL.md to OpenAI. */
+    var gptLivePersonality: Boolean
+        get() = prefs.getBoolean("gptLivePersonality", false)
+        set(value) = prefs.edit().putBoolean("gptLivePersonality", value).apply()
+
+    private val _liveConsent = MutableStateFlow(
+        (DirectLiveProvider.entries + GptLiveProvider).filter { prefs.getBoolean(consentKey(it), false) }.toSet(),
+    )
+
+    /**
+     * The live providers the user lets hear their calls (iOS `LiveVoiceProviderConsent`). Each asks once,
+     * so another provider asks again; Local Live stays with the user's own server and never does.
+     */
+    val liveConsent: StateFlow<Set<LiveVoiceProvider>> = _liveConsent.asStateFlow()
+
+    fun setLiveConsent(provider: LiveVoiceProvider, granted: Boolean) {
+        prefs.edit().apply { if (granted) putBoolean(consentKey(provider), true) else remove(consentKey(provider)) }.apply()
+        _liveConsent.update { if (granted) it + provider else it - provider }
+    }
+
+    private fun consentKey(provider: LiveVoiceProvider) = "liveConsent.${provider.key}"
 
     var keepScreenAwake: Boolean
         get() = prefs.getBoolean("keepScreenAwake", true)

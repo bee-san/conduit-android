@@ -31,7 +31,13 @@ data class BotLiveStep(
 object BotLiveStatus {
 
     /** One row of `session.active_list`. */
-    data class Row(val runtimeId: String, val storedId: String, val status: String, val profileScoped: Boolean) {
+    data class Row(
+        val runtimeId: String,
+        val storedId: String,
+        val status: String,
+        val profileScoped: Boolean,
+        val title: String = "",
+    ) {
         val ids: Set<String> get() = setOf(runtimeId, storedId).filter { it.isNotEmpty() }.toSet()
     }
 
@@ -42,7 +48,7 @@ object BotLiveStatus {
             val o = element as? JsonObject ?: return@mapNotNull null
             fun text(key: String) = (o[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull.orEmpty()
             val id = text("id").takeIf { it.isNotEmpty() } ?: return@mapNotNull null
-            Row(id, text("session_key"), text("status").ifEmpty { "idle" }, o.containsKey("source"))
+            Row(id, text("session_key"), text("status").ifEmpty { "idle" }, o.containsKey("source"), text("title").trim())
         }
     }
 

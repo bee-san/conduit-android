@@ -33,7 +33,17 @@ data class SessionSummary(
     val lastReadAt: Double? = null,
     /** Running and approval hints still use Hermes' activity even when only tools ran. */
     val hasUnreadActivity: Boolean = unread == true,
-)
+    /** The first segment of a compacted chat (`_lineage_root_id`): its id changes with every compaction, this doesn't. */
+    val lineageRootId: String? = null,
+    /** Every segment of a compacted chat (`_lineage_ids`), any of which can stand for it. */
+    val lineageIds: List<String> = emptyList(),
+) {
+    /** The id the chat is kept under outside Hermes, its lineage root (iOS `SessionPinSync.pinID`). */
+    val pinId: String get() = lineageRootId?.trim()?.takeIf { it.isNotEmpty() } ?: id
+
+    /** Every id the chat may have been kept under (iOS `SessionPinSync.pinIDs`). */
+    val pinIds: Set<String> get() = LinkedHashSet<String>().apply { add(pinId); add(id); addAll(lineageIds) }
+}
 
 /** The identity a session PATCH/DELETE carries (`GET …/mutation-snapshot`). */
 data class MutationIdentity(
