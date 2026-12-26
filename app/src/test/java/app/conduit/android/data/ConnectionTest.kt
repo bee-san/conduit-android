@@ -726,6 +726,20 @@ class ConnectionTest {
     }
 
     @Test
+    fun `a list that shrinks below a page and grows again is read whole`() = runBlocking {
+        val host = ChatHost(chatIds(500))
+        val conn = connection()
+        conn.signIn(tokenCreds())
+        assertEquals(chatIds(500), host.read(conn).first)
+        // The list shrinks below one page.
+        host.chats = chatIds(100)
+        assertEquals(chatIds(100) to listOf(0), host.read(conn))
+        // Then grows past a page again, with new chats on the first page.
+        host.chats = (1..200).map { "n$it" } + chatIds(100) + (1..400).map { "m$it" }
+        assertEquals(host.chats to listOf(0, 200, 400, 600), host.read(conn))
+    }
+
+    @Test
     fun `after a whole walk only the newest page is read, until a chat past it changes`() = runBlocking {
         val everyPage = listOf(0, 200, 400)
         val host = ChatHost(chatIds(500), pinned = setOf("c480"))
@@ -845,13 +859,13 @@ class ConnectionTest {
 
     @Test
     fun `a page that takes past its time is a failed page, not the end of the list`() = runBlocking {
-        val host = ChatHost(chatIds(500)).apply { delayFor = { offset -> if (offset == 200) 400 else 0 } }
-        val conn = connection(sessionListTimeoutMs = 100)
+        val host = ChatHost(chatIds(500)).apply { delayFor = { offset -> if (offset == 200) 2_000 else 0 } }
+        val conn = connection(sessionListTimeoutMs = 500)
         conn.signIn(tokenCreds())
         // The second page takes too long: the chats before it stay, and the walk isn't taken for a whole one.
         assertEquals(chatIds(200) to listOf(0, 200), host.read(conn))
         // The first page takes too long: the read fails.
-        host.delayFor = { 400 }
+        host.delayFor = { 2_000 }
         assertTrue(runCatching { host.read(conn) }.isFailure)
     }
 

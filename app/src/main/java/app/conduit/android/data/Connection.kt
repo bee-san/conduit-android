@@ -1085,7 +1085,14 @@ class Connection(
         val removedBefore = removed.toSet()
         var page = dashboardSessionPage(profile, SESSION_LIST_CHAT_QUERY)
         val total = page.total
-        if (!page.hasMore) return@withLock page.rows
+        if (!page.hasMore) {
+            // The whole list fits one page: that page is the walk, so the kept rows are these.
+            val listed = page.rows.filter { it.id !in removed || it.id in removedBefore }
+            removed.removeAll(listed.mapTo(HashSet()) { it.id })
+            wholeChatList = WholeChatList(profile, generation, System.currentTimeMillis(), total, listed)
+            changedChats.clear()
+            return@withLock listed
+        }
         olderChats(page)?.let { return@withLock page.rows + it }
 
         // The ones deleted or archived here are gone; the rest may only have been changed.

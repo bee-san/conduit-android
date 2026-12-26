@@ -386,6 +386,16 @@ class GroupRoomTest {
     }
 
     @Test
+    fun `an outer timeout ends the open instead of showing an error`() = runTest {
+        val gw = FakeGateway().apply { post(1) }
+        val api = GroupsApi(gw)
+        val session = GroupRoomSession(api, api.list0())
+        gw.onLog = { awaitCancellation() }
+        assertTrue(runCatching { withTimeout(1) { session.open() } }.exceptionOrNull() is kotlinx.coroutines.TimeoutCancellationException)
+        assertNull(session.state.value.error)
+    }
+
+    @Test
     fun `a room asks for no more events than its host gives at once`() = runBlocking {
         val gw = FakeGateway().apply { post(300) }
         val api = GroupsApi(gw)

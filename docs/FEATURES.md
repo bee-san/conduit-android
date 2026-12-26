@@ -1337,13 +1337,17 @@ The Chats list shows a profile's newest 5,000 chats, as on iOS. The first read
 fetches all of them; after that a change on the host fetches only the newest
 200, and the older ones again when one of them is gone, was unpinned or was
 changed on this phone, on pull to refresh or after 30 minutes. So a new title
-given to an old chat on another device can take that long to show. Scheduled
-runs show their newest 200.
+given to an old chat on another device can take that long to show. The 30
+minutes is checked when the list is next read, not on a timer. Scheduled runs
+show their newest 200.
 
 For offline use the phone keeps, for each profile, the newest 1,000 rows of that
 list with every pinned chat, and the last 500 chats opened, up to 64 MB (iOS
 keeps 200 rows and 100 chats). All dashboards together keep up to 512 MB. The
-chats saved longest ago go first.
+chats saved longest ago go first: the last 500 are kept by when each was saved,
+not by when it was last opened. 64 MB and 512 MB are where saving a transcript
+trims to, not hard caps, so the cache can sit above them until the next one is
+saved.
 
 ### Chats before the connection is up
 

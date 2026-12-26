@@ -11,10 +11,12 @@ import app.conduit.android.proto.GroupRoom
 import app.conduit.android.proto.GroupRoomContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.UUID
@@ -244,7 +246,8 @@ class GroupRoomSession(
     }
 
     /** Whether [e] ends this coroutine. A call with no answer throws a cancellation too, but is a failure. */
-    private fun isCancellation(e: Throwable): Boolean = e is CancellationException && e !is TimeoutCancellationException
+    private suspend fun isCancellation(e: Throwable): Boolean =
+        e is CancellationException && (e !is TimeoutCancellationException || !currentCoroutineContext().isActive)
 
     private fun isGone(e: Throwable): Boolean =
         e is RpcError && e.message.contains("not found", ignoreCase = true)
