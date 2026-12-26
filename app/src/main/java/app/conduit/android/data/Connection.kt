@@ -1054,8 +1054,17 @@ class Connection(
     /** Chats changed from this app since the last walk began, so its rows for them are old. */
     private val changedChats: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
+    /** Chats deleted or archived here, so a walk that fails must not bring them back. */
+    private val removedChats: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
     private fun noteChanged(sessionId: String, profile: String?) {
         if (profile == null || profile == profileName()) changedChats += sessionId
+    }
+
+    private fun noteRemoved(sessionId: String, profile: String?, removed: Boolean = true) {
+        if (profile == null || profile == profileName()) {
+            if (removed) removedChats += sessionId else removedChats -= sessionId
+        }
     }
 
     /** Pull to refresh: the next [sessions] reads every page again. */
@@ -1078,8 +1087,8 @@ class Connection(
         if (!page.hasMore) return@withLock page.rows
         olderChats(page)?.let { return@withLock page.rows + it }
 
-        // The ones changed here may be deleted by now.
-        val before = wholeChatList?.rows.orEmpty().filter { it.id !in changedChats }
+        // The ones deleted or archived here are gone; the rest may only have been changed.
+        val before = wholeChatList?.rows.orEmpty().filter { it.id !in removedChats }
         wholeChatList = WholeChatList(profile, generation, readAt = 0, total = null, before)
         changedChats.clear()
         val rows = page.rows.toMutableList()
@@ -1090,7 +1099,8 @@ class Connection(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Throwable) {
-                return@withLock (rows + before).distinctBy { it.id }.take(SESSION_LIST_MAX_PAGES * SESSION_LIST_PAGE_SIZE)
+                return@withLock (rows + before).distinctBy { it.id }.filter { it.id !in removedChats }
+                    .take(SESSION_LIST_MAX_PAGES * SESSION_LIST_PAGE_SIZE)
             }
             rows += page.rows
         }
@@ -2621,6 +2631,7 @@ class Connection(
             profile = profile,
             change = buildJsonObject { put("archived", archived) },
         )
+        noteRemoved(sessionId, profile, removed = archived)
     }
 
     /**
@@ -2640,6 +2651,7 @@ class Connection(
     /** `DELETE /api/sessions/{id}` with the mutation identity in its query (fixture `http_delete.json`). */
     suspend fun deleteSession(sessionId: String, profile: String) {
         mutateSession(sessionId = sessionId, profile = profile, change = null)
+        noteRemoved(sessionId, profile)
     }
 
     /**

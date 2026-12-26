@@ -641,6 +641,8 @@ class ConnectionTest {
         var dropped = emptySet<String>()
         /** How long a page takes to answer. */
         var delayFor: (Int) -> Long = { 0 }
+        /** Refuses a delete, as a host that lost the race would. */
+        var refuseDelete = false
 
         init {
             val listener = FakeServer(respond = autoRespond())
@@ -649,7 +651,9 @@ class ConnectionTest {
                     val url = request.requestUrl!!
                     return when {
                         url.encodedPath == "/api/ws" -> MockResponse().withWebSocketUpgrade(listener)
-                        url.encodedPath.startsWith("/api/sessions/") -> MockResponse().setBody("{}")
+                        url.encodedPath.startsWith("/api/sessions/") ->
+                            if (refuseDelete && request.method == "DELETE") MockResponse().setResponseCode(500)
+                            else MockResponse().setBody("{}")
                         url.encodedPath != "/api/profiles/sessions" -> MockResponse().setResponseCode(404)
                         url.queryParameter("source") == "cron" -> MockResponse().setBody("""{"sessions":[]}""")
                         else -> page(url.queryParameter("offset")!!.toInt(), url.queryParameter("limit")!!.toInt())
@@ -787,6 +791,29 @@ class ConnectionTest {
         conn.deleteSession("c450", "default")
         host.chats = host.chats - "c450"
         repeat(2) { assertEquals(host.chats to listOf(0, 200), host.read(conn)) }
+    }
+
+    @Test
+    fun `a refused delete keeps the chat in the list when the walk fails`() = runBlocking {
+        val host = ChatHost(chatIds(500))
+        val conn = connection()
+        conn.signIn(tokenCreds())
+        assertEquals(chatIds(500), host.read(conn).first)
+        host.refuseDelete = true
+        assertTrue(runCatching { conn.deleteSession("c450", "default") }.isFailure)
+        host.failsFrom = 200
+        assertEquals(chatIds(500) to listOf(0, 200), host.read(conn))
+    }
+
+    @Test
+    fun `a chat deleted while the walk runs stays out of a failed walk's rows`() = runBlocking {
+        val host = ChatHost(chatIds(500))
+        val conn = connection()
+        conn.signIn(tokenCreds())
+        assertEquals(chatIds(500), host.read(conn).first)
+        host.failsFrom = 200
+        host.onPage = { if (it == 0) runBlocking { conn.deleteSession("c450", "default") } }
+        assertEquals((chatIds(500) - "c450") to listOf(0, 200), host.read(conn))
     }
 
     @Test
