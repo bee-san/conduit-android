@@ -1054,17 +1054,16 @@ class Connection(
     /** Chats changed from this app since the last walk began, so its rows for them are old. */
     private val changedChats: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
-    /** Chats deleted or archived here, so a walk that fails must not bring them back. */
-    private val removedChats: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    /** Chats deleted or archived here, by profile, so a walk that fails must not bring them back. */
+    private val removedChats: ConcurrentHashMap<String, MutableSet<String>> = ConcurrentHashMap()
 
     private fun noteChanged(sessionId: String, profile: String?) {
         if (profile == null || profile == profileName()) changedChats += sessionId
     }
 
     private fun noteRemoved(sessionId: String, profile: String?, removed: Boolean = true) {
-        if (profile == null || profile == profileName()) {
-            if (removed) removedChats += sessionId else removedChats -= sessionId
-        }
+        val chats = removedChats.computeIfAbsent(profile ?: profileName()) { ConcurrentHashMap.newKeySet() }
+        if (removed) chats += sessionId else chats -= sessionId
     }
 
     /** Pull to refresh: the next [sessions] reads every page again. */
@@ -1082,13 +1081,15 @@ class Connection(
      */
     private suspend fun dashboardSessionPages(profile: String, generation: Long): List<SessionSummary> = chatWalk.withLock {
         wholeChatList = wholeChatList?.takeIf { it.profile == profile && it.generation == generation }
+        val removed = removedChats.computeIfAbsent(profile) { ConcurrentHashMap.newKeySet() }
+        val removedBefore = removed.toSet()
         var page = dashboardSessionPage(profile, SESSION_LIST_CHAT_QUERY)
         val total = page.total
         if (!page.hasMore) return@withLock page.rows
         olderChats(page)?.let { return@withLock page.rows + it }
 
         // The ones deleted or archived here are gone; the rest may only have been changed.
-        val before = wholeChatList?.rows.orEmpty().filter { it.id !in removedChats }
+        val before = wholeChatList?.rows.orEmpty().filter { it.id !in removed }
         wholeChatList = WholeChatList(profile, generation, readAt = 0, total = null, before)
         changedChats.clear()
         val rows = page.rows.toMutableList()
@@ -1099,13 +1100,16 @@ class Connection(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Throwable) {
-                return@withLock (rows + before).distinctBy { it.id }.filter { it.id !in removedChats }
+                return@withLock (rows + before).distinctBy { it.id }.filter { it.id !in removed }
                     .take(SESSION_LIST_MAX_PAGES * SESSION_LIST_PAGE_SIZE)
             }
             rows += page.rows
         }
-        wholeChatList = WholeChatList(profile, generation, System.currentTimeMillis(), total, rows)
-        rows
+        // A chat the host lists again was restored elsewhere; one removed while this walk ran stays out.
+        val listed = rows.filter { it.id !in removed || it.id in removedBefore }
+        removed.removeAll(listed.mapTo(HashSet()) { it.id })
+        wholeChatList = WholeChatList(profile, generation, System.currentTimeMillis(), total, listed)
+        listed
     }
 
     /**

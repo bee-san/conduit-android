@@ -794,6 +794,33 @@ class ConnectionTest {
     }
 
     @Test
+    fun `a chat archived here and restored elsewhere comes back on a whole walk`() = runBlocking {
+        val host = ChatHost(chatIds(500))
+        val conn = connection()
+        conn.signIn(tokenCreds())
+        assertEquals(chatIds(500), host.read(conn).first)
+        conn.setArchived("c450", archived = true, profile = "default")
+        host.chats = host.chats - "c450"
+        assertEquals(chatIds(500) - "c450", host.read(conn).first)
+        // Restored on another device.
+        host.chats = chatIds(500)
+        assertEquals(chatIds(500), host.read(conn).first)
+        // A walk that fails now keeps it.
+        conn.forgetWholeChatList()
+        host.failsFrom = 200
+        assertEquals(chatIds(500) to listOf(0, 200), host.read(conn))
+    }
+
+    @Test
+    fun `a chat deleted while a whole walk runs is left out of its result`() = runBlocking {
+        val host = ChatHost(chatIds(500))
+        val conn = connection()
+        conn.signIn(tokenCreds())
+        host.onPage = { if (it == 0) runBlocking { conn.deleteSession("c450", "default") } }
+        assertEquals(chatIds(500) - "c450", host.read(conn).first)
+    }
+
+    @Test
     fun `a refused delete keeps the chat in the list when the walk fails`() = runBlocking {
         val host = ChatHost(chatIds(500))
         val conn = connection()
