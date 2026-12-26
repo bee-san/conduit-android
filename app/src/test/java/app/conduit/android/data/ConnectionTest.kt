@@ -175,10 +175,12 @@ class ConnectionTest {
         delays: (Int) -> Long = { 10 },
         quietReturnWindowMs: Long = 10_000,
         installationId: String = "",
+        sessionListTimeoutMs: Long = 30_000,
     ): Connection =
         Connection(
             store, client, scope, delays,
             quietReturnWindowMs = quietReturnWindowMs,
+            sessionListTimeoutMs = sessionListTimeoutMs,
             installationId = installationId,
             deviceName = "Pixel 8",
             appVersion = "0.1.0",
@@ -637,6 +639,8 @@ class ConnectionTest {
         var unreadableFrom = Int.MAX_VALUE
         /** An older host cuts the page first and then drops these rows from it. */
         var dropped = emptySet<String>()
+        /** How long a page takes to answer. */
+        var delayFor: (Int) -> Long = { 0 }
 
         init {
             val listener = FakeServer(respond = autoRespond())
@@ -654,7 +658,10 @@ class ConnectionTest {
             }
         }
 
-        private fun page(offset: Int, limit: Int): MockResponse {
+        private fun page(offset: Int, limit: Int): MockResponse =
+            answer(offset, limit).setHeadersDelay(delayFor(offset), TimeUnit.MILLISECONDS)
+
+        private fun answer(offset: Int, limit: Int): MockResponse {
             offsets += offset
             onPage(offset)
             if (offset >= failsFrom) return MockResponse().setResponseCode(500)
@@ -780,6 +787,18 @@ class ConnectionTest {
         conn.deleteSession("c450", "default")
         host.chats = host.chats - "c450"
         repeat(2) { assertEquals(host.chats to listOf(0, 200), host.read(conn)) }
+    }
+
+    @Test
+    fun `a page that takes past its time is a failed page, not the end of the list`() = runBlocking {
+        val host = ChatHost(chatIds(500)).apply { delayFor = { offset -> if (offset == 200) 400 else 0 } }
+        val conn = connection(sessionListTimeoutMs = 100)
+        conn.signIn(tokenCreds())
+        // The second page takes too long: the chats before it stay, and the walk isn't taken for a whole one.
+        assertEquals(chatIds(200) to listOf(0, 200), host.read(conn))
+        // The first page takes too long: the read fails.
+        host.delayFor = { 400 }
+        assertTrue(runCatching { host.read(conn) }.isFailure)
     }
 
     @Test

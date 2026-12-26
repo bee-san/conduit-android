@@ -66,6 +66,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
@@ -171,6 +172,8 @@ class Connection(
     private val delays: (attempt: Int) -> Long = DEFAULT_BACKOFF,
     private val log: (String) -> Unit = {},
     private val quietReturnWindowMs: Long = QUIET_RETURN_WINDOW_MS,
+    /** How long one page of the chat list may take, a sign-in retry and a 429 wait included. */
+    private val sessionListTimeoutMs: Long = SESSION_LIST_TIMEOUT_MS,
     /**
      * This device's installation id for the plugin's `present/exchange`
      * ([InstallationId]); blank says nothing, as the host refuses an id it
@@ -1125,16 +1128,27 @@ class Connection(
         index: Int = 0,
     ): SessionPage {
         val offset = index * SESSION_LIST_PAGE_SIZE
-        val answer = dashboardPluginRequest(
-            method = "GET",
-            path = PROFILE_SESSIONS_PATH,
-            profile = profile,
-            query = query + listingProfileQuery(profile) + listOf(
-                "limit" to SESSION_LIST_PAGE_SIZE.toString(),
-                "offset" to offset.toString(),
-            ),
-            callTimeoutMs = SESSION_LIST_TIMEOUT_MS,
-        )
+        // One deadline for the whole page: a sign-in retry or a 429 wait would each get the full
+        // call timeout again, and the walk holds its lock meanwhile.
+        val answer = try {
+            withTimeoutOrNull(sessionListTimeoutMs) {
+                dashboardPluginRequest(
+                    method = "GET",
+                    path = PROFILE_SESSIONS_PATH,
+                    profile = profile,
+                    query = query + listingProfileQuery(profile) + listOf(
+                        "limit" to SESSION_LIST_PAGE_SIZE.toString(),
+                        "offset" to offset.toString(),
+                    ),
+                    callTimeoutMs = SESSION_LIST_TIMEOUT_MS,
+                )
+            }
+        } catch (e: CancellationException) {
+            // The call reports the deadline as a cancelled HTTP call; only the caller's own
+            // cancellation ends the read.
+            if (!currentCoroutineContext().isActive) throw e
+            null
+        } ?: throw IOException("Hermes didn't answer.")
         val batch = (answer["sessions"] as? JsonArray)?.size ?: 0
         // A store Hermes couldn't read answers 200 with no chats and a total of 0: a failure, not the end.
         val failure = (answer["errors"] as? JsonArray)?.firstOrNull() as? JsonObject
