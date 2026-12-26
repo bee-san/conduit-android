@@ -1335,8 +1335,10 @@ as soon as the connection is up.
 
 The Chats list shows a profile's newest 5,000 chats, as on iOS. The first read
 fetches all of them; after that a change on the host fetches only the newest
-200, and the older ones again when one of them changed, on pull to refresh or
-after 30 minutes. Scheduled runs show their newest 200.
+200, and the older ones again when one of them is gone, was unpinned or was
+changed on this phone, on pull to refresh or after 30 minutes. So a new title
+given to an old chat on another device can take that long to show. Scheduled
+runs show their newest 200.
 
 For offline use the phone keeps, for each profile, the newest 1,000 rows of that
 list with every pinned chat, and the last 500 chats opened, up to 64 MB (iOS

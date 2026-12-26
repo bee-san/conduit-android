@@ -1033,14 +1033,13 @@ class Connection(
     /** One page of `/api/profiles/sessions`; [total] is how many chats the host counts in the whole list. */
     private class SessionPage(val rows: List<SessionSummary>, val total: Int?, val hasMore: Boolean)
 
-    /** Every chat a walk of the pages found, for the reads after it; once [outdated], only for a walk that fails. */
+    /** Every chat a walk of the pages found, for the reads after it; with no [total], only for a walk that fails. */
     private class WholeChatList(
         val profile: String,
         val generation: Long,
         val readAt: Long,
         val total: Int?,
         val rows: List<SessionSummary>,
-        var outdated: Boolean = false,
     )
 
     /** One walk at a time: a chat opened while the list is read waits for that walk instead of sending its own. */
@@ -1076,7 +1075,9 @@ class Connection(
         if (!page.hasMore) return@withLock page.rows
         olderChats(page)?.let { return@withLock page.rows + it }
 
-        val before = wholeChatList?.also { it.outdated = true }
+        // The ones changed here may be deleted by now.
+        val before = wholeChatList?.rows.orEmpty().filter { it.id !in changedChats }
+        wholeChatList = WholeChatList(profile, generation, readAt = 0, total = null, before)
         changedChats.clear()
         val rows = page.rows.toMutableList()
         for (index in 1 until SESSION_LIST_MAX_PAGES) {
@@ -1086,7 +1087,7 @@ class Connection(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Throwable) {
-                return@withLock rows + before?.rows.orEmpty()
+                return@withLock (rows + before).distinctBy { it.id }.take(SESSION_LIST_MAX_PAGES * SESSION_LIST_PAGE_SIZE)
             }
             rows += page.rows
         }
@@ -1102,7 +1103,7 @@ class Connection(
      * on the first page).
      */
     private fun olderChats(newest: SessionPage): List<SessionSummary>? {
-        val whole = wholeChatList?.takeUnless { it.outdated } ?: return null
+        val whole = wholeChatList ?: return null
         if (System.currentTimeMillis() - whole.readAt !in 0 until WHOLE_CHAT_LIST_MAX_AGE_MS) return null
         val grownBy = (newest.total ?: return null) - (whole.total ?: return null)
         val listed = newest.rows.mapTo(HashSet()) { it.id }

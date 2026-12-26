@@ -6,11 +6,13 @@ import app.conduit.android.proto.GroupDecoders
 import app.conduit.android.proto.GroupEvent
 import app.conduit.android.proto.GroupLogPage
 import app.conduit.android.proto.GroupMember
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.Json
@@ -355,6 +357,32 @@ class GroupRoomTest {
         gw.onLog = { delay(if (++asked == 4) 25 else 10) }
         listOf(launch { session.poll() }, launch { session.poll() }).joinAll()
         assertEquals((202..701).toList(), session.state.value.rows.map { it.seq })
+    }
+
+    @Test
+    fun `opening a room doesn't chase the events that arrive meanwhile`() = runBlocking {
+        val gw = FakeGateway().apply { post(300); pageFits = 200 }
+        val api = GroupsApi(gw)
+        val session = GroupRoomSession(api, api.list0())
+        gw.onLog = { if (gw.calls.size < 20) gw.post(200) }
+        session.open()
+        assertEquals(2, gw.calls.count { it.first == "groups.log" })
+    }
+
+    @Test
+    fun `a log that isn't answered in time is a failure, not the end of the polling`() = runTest {
+        val gw = FakeGateway().apply { post(1) }
+        val api = GroupsApi(gw)
+        val session = GroupRoomSession(api, api.list0())
+        gw.onLog = { withTimeout(1) { awaitCancellation() } }
+        session.open()
+        assertFalse(session.state.value.loading)
+        assertNotNull(session.state.value.error)
+        session.poll()
+        gw.onLog = {}
+        session.poll()
+        assertEquals(1, session.state.value.rows.size)
+        assertNull(session.state.value.error)
     }
 
     @Test

@@ -709,6 +709,9 @@ class ConnectionTest {
 
         host.chats = listOf("new") + host.chats
         assertEquals((listOf("new") + chatIds(4_999)) to listOf(0), host.read(conn))
+        conn.forgetWholeChatList()
+        host.failsFrom = 200
+        assertEquals((listOf("new") + chatIds(4_999)) to listOf(0, 200), host.read(conn))
     }
 
     @Test
@@ -773,6 +776,10 @@ class ConnectionTest {
         conn.forgetWholeChatList()
         host.failsFrom = 200
         repeat(2) { assertEquals(chatIds(500) to listOf(0, 200), host.read(conn)) }
+        // One deleted here stays away, however often the walk fails.
+        conn.deleteSession("c450", "default")
+        host.chats = host.chats - "c450"
+        repeat(2) { assertEquals(host.chats to listOf(0, 200), host.read(conn)) }
     }
 
     @Test

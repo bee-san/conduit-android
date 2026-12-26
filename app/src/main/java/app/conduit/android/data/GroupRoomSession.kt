@@ -10,6 +10,7 @@ import app.conduit.android.proto.GroupPendingApproval
 import app.conduit.android.proto.GroupRoom
 import app.conduit.android.proto.GroupRoomContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -75,9 +76,8 @@ class GroupRoomSession(
             if (room.isDisbanded) return@withLock close(room)
             readTail(room.latestSeq ?: 0)
             publish(room, driver, loading = false, error = null)
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Throwable) {
+            if (isCancellation(e)) throw e
             if (isGone(e)) return@withLock close(null)
             _state.update { it.copy(loading = false, error = trf("Could not load this group chat: %s", describe(e))) }
         }
@@ -91,7 +91,7 @@ class GroupRoomSession(
         val window = minOf(GroupRoomReplay.TAIL_WINDOW, capabilities?.maxLogLimit ?: GroupRoomReplay.TAIL_WINDOW)
         var page = api.log(replay.roomId, (latestSeq - window).coerceAtLeast(0), window)
         replay.adoptInitialTail(page)
-        while (page.hasMore && page.events.isNotEmpty()) {
+        while (replay.cursor < latestSeq && page.events.isNotEmpty()) {
             page = api.log(replay.roomId, replay.sinceSeq, window)
             replay.adopt(page)
         }
@@ -110,9 +110,8 @@ class GroupRoomSession(
             val (room, driver) = api.state(replay.roomId)
             if (room.isDisbanded) return@withLock close(room)
             publish(room, driver, loading = false, error = _state.value.error?.takeUnless { it.startsWith("Could not load") })
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Throwable) {
+            if (isCancellation(e)) throw e
             // A transient failure keeps the room and tries again next tick.
             if (isGone(e)) close(null)
         }
@@ -243,6 +242,9 @@ class GroupRoomSession(
     private fun close(room: GroupRoom?) {
         _state.update { it.copy(room = room ?: it.room, loading = false, gone = true) }
     }
+
+    /** Whether [e] ends this coroutine. A call with no answer throws a cancellation too, but is a failure. */
+    private fun isCancellation(e: Throwable): Boolean = e is CancellationException && e !is TimeoutCancellationException
 
     private fun isGone(e: Throwable): Boolean =
         e is RpcError && e.message.contains("not found", ignoreCase = true)
