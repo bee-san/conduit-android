@@ -57,6 +57,7 @@ NON_EXPORTED_COMPONENTS = {
     ".push.ConduitMessagingService",
     ".push.DirectNotificationService",
     ".voice.ReplyMediaService",
+    ".voice.wake.LockedWakeService",
     ".push.ApprovalActionReceiver",
     ".calls.CallActionReceiver",
     ".location.SpotGeofenceReceiver",
