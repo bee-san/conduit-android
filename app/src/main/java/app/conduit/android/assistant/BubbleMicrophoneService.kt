@@ -66,7 +66,7 @@ class BubbleMicrophoneService : Service() {
         fun stop(context: Context) { onAnswer = null; context.stopService(Intent(context, BubbleMicrophoneService::class.java)) }
 
         /** The permission alone is granted out of sight too; this is also false when Android would send silence. */
-        private fun canRecord(context: Context): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
+        internal fun canRecord(context: Context): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
             context.getSystemService(AppOpsManager::class.java)
                 .unsafeCheckOpNoThrow(AppOpsManager.OPSTR_RECORD_AUDIO, Process.myUid(), context.packageName) == AppOpsManager.MODE_ALLOWED
     }

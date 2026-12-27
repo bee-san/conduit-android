@@ -32,3 +32,10 @@
 ## iOS reference app
 - Conduit for iOS is MIT-licensed (© 2026 kaishi00). Strings and behavior copied from a `<hermes-conduit checkout>` (upstream: https://github.com/kaishi00/hermes-conduit).
 - See [`NOTICE.md`](../../../../NOTICE.md) at the repository root.
+
+## Wake phrase model
+- Source: https://github.com/k2-fsa/sherpa-onnx (release `kws-models`, `sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01`), by the k2-fsa authors
+- License: Apache-2.0 (https://github.com/k2-fsa/sherpa-onnx/blob/master/LICENSE), as the model's own README states
+- Files: wake/encoder.tflite, wake/joiner.tflite, wake/tokens.txt, converted by `tools/wake/convert.py`: the same network for one listener, with weights rounded to 8 bits
+- Used for hearing the wake phrase on a locked phone. It runs on LiteRT (`com.google.ai.edge.litert:litert`, Apache-2.0).
+- `voice/wake/PhraseSearch.kt` is sherpa-onnx's keyword search written in Kotlin, also Apache-2.0.

@@ -40,7 +40,7 @@ object SettingsSearchIndexRegistry {
             card(tr("Speech server & Local Live"), tr("Your speech server"), tr("Hermes answers"))
             card(tr("Call audio & screen"), tr("Keep phone awake during voice conversations"), tr("Animate the call orb"))
             card(tr("Read Aloud"), tr("Read replies aloud"), tr("Speed"), tr("Speaks with"), tr("Hermes voice"))
-            card(tr("Wake phrase"), tr("Listen for a wake phrase"), tr("Wake phrases"), tr("Start a new conversation"))
+            card(tr("Wake phrase"), tr("Listen for a wake phrase"), tr("Wake phrases"), tr("Start a new conversation"), tr("Listen while locked"), tr("Only while charging"))
             card(tr("Hermes and your settings"), tr("Let Hermes change settings"))
             card(tr("Dictation & voice messages"), tr("Engine"), tr("Voice message"), tr("Listens with"), tr("Custom words"), choices = mapOf(tr("Voice message") to listOf(tr("Same as dictation"))))
             card(tr("Ask Hermes About Screen"), tr("Ask Hermes About Screen"))
