@@ -1,0 +1,45 @@
+name: Device
+on:
+  push:
+    branches: ["device/wake-*"]
+permissions:
+  contents: read
+jobs:
+  device:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [34, 35, 36]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+          pip install -q aiohttp==3.10.11 uiautomator2==3.2.9 sherpa-onnx==1.13.8 numpy soundfile grpcio-tools
+      - name: Sounds
+        run: |
+          for v in en_US-libritts_r en_GB-vctk; do curl -sL https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-$v-medium.tar.bz2 | tar xj; done
+          curl -sL https://www.openslr.org/resources/12/dev-clean.tar.gz | tar xz
+          python tools/sounds.py; ls tools/eval/said | wc -l; du -sh tools/eval
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew :app:assembleDebug --console=plain -Dorg.gradle.jvmargs=-Xmx4g "-Pkotlin.daemon.jvmargs=-Xmx3g"
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          cores: 4
+          ram-size: 4096M
+          disk-size: 6000M
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -grpc 8554 -no-boot-anim
+          script: sleep 60; adb logcat -G 8M; P=$ANDROID_HOME/emulator/lib; python -m grpc_tools.protoc -I $P --python_out=tools --grpc_python_out=tools $P/emulator_controller.proto; python -u tools/driver.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "wake-${{ matrix.api }}", path: outwake }
