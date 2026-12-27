@@ -482,6 +482,10 @@ class ConduitApp : Application() {
     lateinit var wake: app.conduit.android.voice.WakeController
         private set
 
+    /** The same with the screen off or the phone locked. */
+    lateinit var lockedWake: app.conduit.android.voice.wake.LockedWake
+        private set
+
     /** The reply being read aloud, shared by every chat and the player bar. */
     lateinit var readAloud: app.conduit.android.voice.ReadAloudController
         private set
@@ -638,6 +642,12 @@ class ConduitApp : Application() {
         assistantPrefs = AssistantPrefs(this)
         readAloud = app.conduit.android.voice.ReadAloudController(this, voicePrefs) { voiceBackend }
         wake = app.conduit.android.voice.WakeController(this, voicePrefs) { connection.savedCredentials()?.profile ?: "default" }
+        // From the store, because with App Lock on nothing is connected until the first unlock.
+        lockedWake = app.conduit.android.voice.wake.LockedWake(
+            this, voicePrefs, profile = { credentialStore.load()?.profile ?: "default" },
+            isSignedIn = { credentialStore.load() != null }, isBusy = { wake.isPaused || VoiceLaunch.active },
+        )
+        wake.onRefresh = lockedWake::refresh
         readAloud.microphoneIsHeld = { wake.microphoneHeld || VoiceLaunch.active }
         readAloud.pauseWake = wake::pauseForReadAloud
         readAloud.resumeWake = wake::resumeFromReadAloud
