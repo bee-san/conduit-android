@@ -16,8 +16,17 @@ import android.service.voice.VoiceInteractionSessionService
 import app.conduit.android.ConduitApp
 import java.util.UUID
 
-/** Android's default digital-assistant service; idle cost is zero. */
+/** Android's default digital-assistant service, which Android keeps running. Its idle cost is zero unless [ConduitApp.lockedWake] listens. */
 class ConduitVoiceInteractionService : VoiceInteractionService() {
+    private val lockedWake get() = (application as? ConduitApp)?.lockedWake
+
+    override fun onReady() {
+        super.onReady()
+        lockedWake?.attach { runCatching { showSession(Bundle().apply { putBoolean(AssistantActivity.EXTRA_WAKE, true) }, 0) } }
+    }
+
+    override fun onShutdown() { lockedWake?.detach(); super.onShutdown() }
+
     override fun onLaunchVoiceAssistFromKeyguard() { runCatching { showSession(Bundle(), 0) } }
 }
 
@@ -61,6 +70,7 @@ class ConduitVoiceInteractionSession(context: Context) : VoiceInteractionSession
         store.beginSession(sessionToken, expectAssist, expectScreenshot)
         val intent = Intent(context, AssistantActivity::class.java).apply {
             action = Intent.ACTION_ASSIST; putExtra(AssistantActivity.EXTRA_TOKEN, sessionToken)
+            putExtra(AssistantActivity.EXTRA_WAKE, args?.getBoolean(AssistantActivity.EXTRA_WAKE) == true)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         }
         runCatching { startOverlay?.invoke(intent) ?: startAssistantActivity(intent) }.onFailure { store.clear(); finishOnce() }

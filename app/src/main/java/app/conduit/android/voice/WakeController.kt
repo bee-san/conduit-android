@@ -48,7 +48,7 @@ internal interface OtherAudioMonitor {
     fun stop()
 }
 
-private class AndroidOtherAudioMonitor(context: Context) : OtherAudioMonitor {
+internal class AndroidOtherAudioMonitor(context: Context) : OtherAudioMonitor {
     private val audioManager = context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     private var callback: AudioManager.AudioPlaybackCallback? = null
 
@@ -168,6 +168,11 @@ class WakeController internal constructor(
         fireReadAloudReady()
     }
 
+    /** Conduit itself needs the microphone or is reading aloud. */
+    val isPaused: Boolean get() = held > 0 || readAloudHeld
+    /** Follows [refresh], for the listening on the lock screen. */
+    var onRefresh: () -> Unit = {}
+
     /** Set while a voice conversation (or a dictation) holds the microphone. */
     var microphoneHeld: Boolean
         get() = held > 0
@@ -234,6 +239,7 @@ class WakeController internal constructor(
     fun pauseForReadAloud(onReady: () -> Unit) = onMain {
         readAloudHeld = true
         readAloudReady = onReady
+        onRefresh()
         stopForIneligible()
         if (!restorePending) fireReadAloudReady()
     }
@@ -248,6 +254,7 @@ class WakeController internal constructor(
 
     /** Starts or stops listening to match what should be happening now. */
     fun refresh() {
+        onRefresh()
         handler.post {
             if (!canListenIgnoringOtherAudio()) {
                 stopForIneligible()

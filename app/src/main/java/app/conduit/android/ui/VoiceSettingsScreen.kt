@@ -1415,6 +1415,8 @@ private fun WakePhraseSection(app: ConduitApp) {
                             prefs.wakeStartsFresh = it
                         },
                     )
+                    ConduitHairlineDivider(insetStart = 14.dp)
+                    LockedWakeRows(app, phrases)
                 }
             }
         }

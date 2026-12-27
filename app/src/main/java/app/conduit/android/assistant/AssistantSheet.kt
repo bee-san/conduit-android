@@ -271,7 +271,7 @@ private fun AssistantReadyContent(activity: AssistantActivity, reduceMotion: Boo
         }
     }
     val latestBusyChat = rememberUpdatedState<(String) -> Unit>({ text -> speech.stop(); chat.queue(text, spoken = true) })
-    var mode by remember(chat, lock) { mutableStateOf(if (!lock && prefs.startWith == AssistantStart.Keyboard) AssistantMode.Keyboard else AssistantMode.Voice) }
+    var mode by remember(chat, lock) { mutableStateOf(if (!lock && !activity.startsWithVoice) AssistantMode.Keyboard else AssistantMode.Voice) }
     val store = activity.contextStore
     val snapshot = rememberAssistantContextSnapshot(store, activity.token)
     var systemAccess by remember { mutableStateOf(AssistantRole.systemScreenAccess(context)) }
@@ -354,7 +354,7 @@ private fun AssistantReadyContent(activity: AssistantActivity, reduceMotion: Boo
         onStopOrDispose { activity.setVoiceActive(false) }
     }
     LifecycleStartEffect(controller, hasMicPermission) {
-        if (controller?.isAway == true) controller.comeBack(listens = prefs.startWith == AssistantStart.Voice)
+        if (controller?.isAway == true) controller.comeBack(listens = activity.startsWithVoice)
         else if (hasMicPermission) controller?.start()
         // The activity ends the loop if there is no reply to keep.
         onStopOrDispose { controller?.leave() }
@@ -374,8 +374,8 @@ private fun AssistantReadyContent(activity: AssistantActivity, reduceMotion: Boo
     var speakTyped by remember { mutableStateOf(prefs.speakTypedReplies) }
     // Opened again with nothing being said, it starts the way it is set to.
     LaunchedEffect(activity.returns) {
-        if (!lock && !speech.isHeld && !turn.isWaiting && !state.busy && draft.isBlank() && (hasMicPermission || prefs.startWith == AssistantStart.Keyboard)) {
-            mode = if (prefs.startWith == AssistantStart.Keyboard) AssistantMode.Keyboard else AssistantMode.Voice
+        if (!lock && !speech.isHeld && !turn.isWaiting && !state.busy && draft.isBlank() && (hasMicPermission || !activity.startsWithVoice)) {
+            mode = if (!activity.startsWithVoice) AssistantMode.Keyboard else AssistantMode.Voice
         }
     }
 
