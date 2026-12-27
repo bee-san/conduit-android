@@ -101,9 +101,15 @@ off by default. When the user taps it over another app, the service starts,
 one spoken turn is heard and sent to the user's own Hermes server, and the
 service stops with the microphone: when the user finishes speaking, taps
 again, closes the bubble or locks the phone. It never starts without a tap.
+**Second use:** the wake phrase with the screen off or the phone locked, off
+by default. It runs only if the user turns on **Listen while locked** and has
+made Conduit the phone's digital assistant. The phone itself listens for the
+user's phrase; no sound is sent or saved. A notification with **Stop** shows
+the whole time, and by default it listens only while charging.
 **Demo video:** [FILL: leave an assistant chat → open another app → tap the
 bubble → ask a question → the ring shows it listening, then hear the
-answer].
+answer. Then: turn on Listen while locked → lock the phone → the notification
+→ say the phrase → unlock → the assistant listens].
 
 ### Display over other apps (`SYSTEM_ALERT_WINDOW`)
 

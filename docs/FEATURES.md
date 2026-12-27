@@ -2070,6 +2070,19 @@ controls), Android does not provide a public API for an app to intercept
 another app's audio-focus request before playback starts, so an armed wake
 session can still interrupt media started that way.
 
+**Listen while locked** (off by default, Android only) hears the phrase with
+the screen off or the phone locked too, also after a restart. It needs
+Conduit to be the phone's default assistant and its notifications allowed.
+The phone listens by itself: no sound leaves it or is kept, and a
+notification with **Stop** shows while it listens. When it hears the phrase,
+the screen turns on and Android asks to unlock the phone; the assistant
+starts listening after that. Nothing is shown, said or done before, even with
+**Allow on lock screen** on, because anyone nearby can say the phrase. It
+pauses for calls, media, other recordings and Conduit's own voice, and, with
+**Only while charging** (on by default), whenever the phone is unplugged.
+Phrases need at least two words in the letters A to Z. Common English words
+and a quiet room work best; with noise around, it can miss the phrase.
+
 Queued voice launches from the Talk shortcut, widget, or wake phrase stay
 fresh for 30 seconds (matching iOS's external launch window) and check the
 opening chat's target profile and dashboard; a request that outlives that

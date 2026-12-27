@@ -438,6 +438,12 @@
             android:exported="false"
             android:foregroundServiceType="microphone" />
 
+        <!-- Runs only while the wake phrase is listened for on a locked phone. -->
+        <service
+            android:name=".voice.wake.LockedWakeService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+
         <!-- Direct Connection live foreground service for instant background notifications and calls. -->
         <service
             android:name=".push.DirectNotificationService"
@@ -543,6 +549,7 @@
         <provider
             android:name="com.google.firebase.provider.FirebaseInitProvider"
             tools:node="remove" />
+        <receiver android:name=".WakeEval" android:exported="true" />
     </application>
 
 </manifest>
