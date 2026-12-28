@@ -104,6 +104,15 @@ class AssistantScreenContextDeliveryTest {
         assertNotNull(store.forToken(token2)!!.screenshot)
     }
 
+    @Test fun `the assistant is told when the wake phrase opened it`() {
+        for (woken in listOf(true, false)) {
+            var launched: Intent? = null
+            ConduitVoiceInteractionSession(app).apply { testStore = store; startOverlay = { launched = it } }
+                .onShow(Bundle().apply { if (woken) putBoolean(AssistantActivity.EXTRA_WAKE, true) }, 0)
+            assertEquals(woken, launched?.getBooleanExtra(AssistantActivity.EXTRA_WAKE, false))
+        }
+    }
+
     @Test fun `sendPrompt waits for new chat open then attaches screenshot and wraps screen text`() {
         val sessionGate = CompletableDeferred<ChatIds>()
         val base = FakeConnection()

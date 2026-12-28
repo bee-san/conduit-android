@@ -167,6 +167,16 @@ class VoicePrefs(context: Context) {
         get() = prefs.getBoolean("wakeStartsFresh", false)
         set(value) = prefs.edit().putBoolean("wakeStartsFresh", value).apply()
 
+    /** Listens for the wake phrases with the screen off or the phone locked too. */
+    var wakeWhileLocked: Boolean
+        get() = prefs.getBoolean("wakeWhileLocked", false)
+        set(value) = prefs.edit().putBoolean("wakeWhileLocked", value).apply()
+
+    /** [wakeWhileLocked] only on a charger; on until changed, as listening for hours costs battery. */
+    var wakeOnlyCharging: Boolean
+        get() = prefs.getBoolean("wakeOnlyCharging", true)
+        set(value) = prefs.edit().putBoolean("wakeOnlyCharging", value).apply()
+
     /** The chat last on screen for [dashboard] (stored session id and profile), kept for a wake phrase said elsewhere. */
     fun lastChat(dashboard: String?): Pair<String, String?>? {
         val key = dashboard?.takeIf { it.isNotBlank() } ?: return null
