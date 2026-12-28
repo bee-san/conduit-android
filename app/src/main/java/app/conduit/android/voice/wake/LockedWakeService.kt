@@ -53,7 +53,7 @@ class LockedWakeService : Service() {
         }
         recorder = PcmRecorder(
             // The last sound can still arrive after the end, when the worker takes nothing more.
-            onChunk = { chunk -> runCatching { worker.execute { if (spotter?.hears(chunk) == true) main.post(::heard) } } },
+            onChunk = { real -> val chunk = app.conduit.android.WakeEval.mix(filesDir, real); runCatching { worker.execute { if (spotter?.hears(chunk) == true) main.post(::heard) } } },
             onDeadInput = { main.post { if (!isOver) lockedWake?.microphoneIsDead() } },
             onOpening = { audioSession = it },
             keepsAudio = false,
