@@ -496,6 +496,24 @@ phone (`ConduitApp`).
   across the active listening loop (releasing only when wake stops or runs out of makers), proactively
   stops each 25 s segment 600 ms before expiry (`stopListening`), and derives its stall watchdog from the profile (re-armed on
   `onBeginningOfSpeech`).
+- **Wake phrase on a locked phone** (`voice/wake/`, `ui/LockedWakeRows.kt`, #590): `LockedWake` decides when to listen,
+  `LockedWakeService` (a `microphone` foreground service) does it, and only then runs. Being the default assistant is what makes
+  it possible: Android binds `ConduitVoiceInteractionService`, also after a restart, and exempts its app from the limits on
+  starting microphone services from the background. `onReady` attaches, `onShutdown` detaches. The system's hotword detector
+  (`AlwaysOnHotwordDetector`) is for preinstalled apps only.
+  - *Listening.* `PcmRecorder` (`keepsAudio = false`) → `SpeechFeatures` (Kaldi's log mel energies) → `LiteRtWakeModel` (a 3.3M
+    parameter streaming speech model in `assets/wake`, 320 ms a step) → `PhraseSearch` (sherpa-onnx's keyword search). Phrases are
+    text, split into the model's word pieces by `WakePhraseTokens`; nothing is trained. `tools/wake/convert.py` makes the assets from
+    sherpa-onnx's model and checks them against ONNX Runtime, whose own library is five times the size of LiteRT.
+  - *Tuning.* `BOOST` and `THRESHOLD` in `WakePhraseSpotter` come from 200 synthetic voices per phrase and 15.9 hours of LibriSpeech:
+    no false alarm, and "Hey Hermes" heard 76% of the time in quiet and 60% with noise 10 dB below it. A lower threshold gains
+    2 points at most; a higher boost loses more in noise than it gains.
+  - *Giving way.* It stops for calls, media, other recordings, `WakeController.isPaused` and a live voice screen, and rests five
+    minutes when the microphone gives no sound at all, as Android's microphone switch does.
+  - *After the phrase.* `showSession` opens `AssistantActivity` with `EXTRA_WAKE`. That never sets `lockScreenMode`, whatever **Allow on
+    lock screen** says, because anyone nearby can say the phrase: the screen turns on, Android asks to unlock, and only then is
+    there a chat. App Lock follows as usual.
+  - *The notification* is on a default-importance channel without sound, as Android leaves silent ones off the lock screen.
 
 **Calls** (`calls/`): Hermes calls arrive as Android Telecom calls. `ConduitCallManager` registers one self-managed `PhoneAccount`
 labelled **"Hermes"** (`CAPABILITY_SELF_MANAGED`). `ConduitConnectionService` (a Telecom `ConnectionService`) creates the incoming

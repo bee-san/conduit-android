@@ -12,6 +12,7 @@ import android.speech.RecognitionService
 import app.conduit.android.MainActivity
 import app.conduit.android.R
 import app.conduit.android.voice.ReplyMediaService
+import app.conduit.android.voice.wake.LockedWakeService
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -79,6 +80,11 @@ class AssistantManifestTest {
 
     @Test fun `the bubble's microphone service is private and only for the microphone`() {
         val info = serviceInfo(BubbleMicrophoneService::class.java.name)
+        assertFalse(info.exported); assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE, info.foregroundServiceType)
+    }
+
+    @Test fun `the service for the wake phrase on a locked phone is private and only for the microphone`() {
+        val info = serviceInfo(LockedWakeService::class.java.name)
         assertFalse(info.exported); assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE, info.foregroundServiceType)
     }
 

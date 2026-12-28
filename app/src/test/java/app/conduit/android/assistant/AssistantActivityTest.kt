@@ -1,6 +1,7 @@
 package app.conduit.android.assistant
 
 import android.app.Application
+import android.app.KeyguardManager
 import android.content.Intent
 import android.os.Looper
 import android.view.WindowManager
@@ -333,6 +334,29 @@ class AssistantActivityTest {
                 assertTrue(a.isFinishing); assertFalse(hasKeepScreenOn(a))
             }
         } finally { prefs.allowOnLockScreen = prev }
+    }
+
+    /** Anyone nearby can say the phrase, so "Allow on lock screen" doesn't count for it: Android asks to unlock, and there is no chat before that. */
+    @Test fun theWakePhraseNeverStartsAChatOnALockedPhone() {
+        allowReady(); AssistantActivityTestHooks.keyguardLocked = true
+        val prefs = AssistantPrefs(app); prefs.allowOnLockScreen = true; prefs.startWith = AssistantStart.Keyboard
+        val keyguard = shadowOf(app.getSystemService(KeyguardManager::class.java)); keyguard.setKeyguardLocked(true)
+        val controller = Robolectric.buildActivity(AssistantActivity::class.java, assistIntent("token-wake").putExtra(AssistantActivity.EXTRA_WAKE, true)).setup()
+        val a = controller.get()
+        try {
+            idle()
+            assertFalse(a.lockScreenMode); assertEquals(AssistantGate.Checking, a.gate); assertNull(a.session)
+            assertTrue("turns the screen on", shadowOf(a).turnScreenOn); assertFalse("stays behind the lock", shadowOf(a).showWhenLocked)
+            AssistantActivityTestHooks.keyguardLocked = false; keyguard.setKeyguardLocked(false); idle()
+            assertEquals(AssistantGate.Ready, a.gate); assertTrue("listens, though it is set to the keyboard", a.startsWithVoice)
+
+            // Said again over a chat that was opened by hand on the lock screen.
+            AssistantActivityTestHooks.keyguardLocked = true; keyguard.setKeyguardLocked(true)
+            controller.newIntent(assistIntent("token-hand")); idle()
+            assertTrue(a.lockScreenMode); assertEquals(AssistantGate.Ready, a.gate); assertFalse(shadowOf(a).turnScreenOn)
+            controller.newIntent(assistIntent("token-wake-2").putExtra(AssistantActivity.EXTRA_WAKE, true)); idle()
+            assertFalse(a.lockScreenMode); assertEquals(AssistantGate.Checking, a.gate); assertNull(a.session)
+        } finally { controller.pause().stop().destroy(); prefs.allowOnLockScreen = false; prefs.startWith = AssistantStart.Voice }
     }
 
     @Test fun openInConduitHandsOffActiveSpeechWhileLiveCallDoesNot() {
