@@ -35,7 +35,7 @@ internal class WakePhraseTokens(pieces: List<Pair<String, Float>>) {
 
         /** Whether the model has letters for [phrase]: A to Z only, and at least two words. */
         fun canHear(phrase: String): Boolean =
-            WakePhraseMatcher.isUsable(phrase) && spoken(phrase).all { word -> word.all { it in 'a'..'z' } }
+            spoken(phrase).let { words -> words.size >= 2 && words.all { word -> word.all { it in 'a'..'z' } } }
 
         /** The words, without accents and apostrophes. The matcher shortens "okay", which the model has written out. */
         private fun spoken(phrase: String) = WakePhraseMatcher.tokens(phrase.replace(Regex("['’]"), "")).map { if (it == "ok") "okay" else it }

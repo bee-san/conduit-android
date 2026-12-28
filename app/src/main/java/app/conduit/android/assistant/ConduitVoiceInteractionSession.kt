@@ -70,7 +70,7 @@ class ConduitVoiceInteractionSession(context: Context) : VoiceInteractionSession
         store.beginSession(sessionToken, expectAssist, expectScreenshot)
         val intent = Intent(context, AssistantActivity::class.java).apply {
             action = Intent.ACTION_ASSIST; putExtra(AssistantActivity.EXTRA_TOKEN, sessionToken)
-            putExtra(AssistantActivity.EXTRA_WAKE, args?.getBoolean(AssistantActivity.EXTRA_WAKE) == true)
+            if (args?.getBoolean(AssistantActivity.EXTRA_WAKE) == true) putExtra(AssistantActivity.EXTRA_WAKE, AssistantActivity.WAKE_KEY)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         }
         runCatching { startOverlay?.invoke(intent) ?: startAssistantActivity(intent) }.onFailure { store.clear(); finishOnce() }

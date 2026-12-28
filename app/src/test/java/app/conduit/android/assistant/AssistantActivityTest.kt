@@ -341,7 +341,7 @@ class AssistantActivityTest {
         allowReady(); AssistantActivityTestHooks.keyguardLocked = true
         val prefs = AssistantPrefs(app); prefs.allowOnLockScreen = true; prefs.startWith = AssistantStart.Keyboard
         val keyguard = shadowOf(app.getSystemService(KeyguardManager::class.java)); keyguard.setKeyguardLocked(true)
-        val controller = Robolectric.buildActivity(AssistantActivity::class.java, assistIntent("token-wake").putExtra(AssistantActivity.EXTRA_WAKE, true)).setup()
+        val controller = Robolectric.buildActivity(AssistantActivity::class.java, assistIntent("token-wake").putExtra(AssistantActivity.EXTRA_WAKE, AssistantActivity.WAKE_KEY)).setup()
         val a = controller.get()
         try {
             idle()
@@ -350,11 +350,15 @@ class AssistantActivityTest {
             AssistantActivityTestHooks.keyguardLocked = false; keyguard.setKeyguardLocked(false); idle()
             assertEquals(AssistantGate.Ready, a.gate); assertTrue("listens, though it is set to the keyboard", a.startsWithVoice)
 
+            // Another app can't make it listen, and gains nothing on the lock screen by trying.
+            controller.newIntent(assistIntent("token-other").putExtra(AssistantActivity.EXTRA_WAKE, "guess")); idle()
+            assertFalse(a.startsWithVoice); assertFalse(shadowOf(a).turnScreenOn)
+
             // Said again over a chat that was opened by hand on the lock screen.
             AssistantActivityTestHooks.keyguardLocked = true; keyguard.setKeyguardLocked(true)
             controller.newIntent(assistIntent("token-hand")); idle()
             assertTrue(a.lockScreenMode); assertEquals(AssistantGate.Ready, a.gate); assertFalse(shadowOf(a).turnScreenOn)
-            controller.newIntent(assistIntent("token-wake-2").putExtra(AssistantActivity.EXTRA_WAKE, true)); idle()
+            controller.newIntent(assistIntent("token-wake-2").putExtra(AssistantActivity.EXTRA_WAKE, AssistantActivity.WAKE_KEY)); idle()
             assertFalse(a.lockScreenMode); assertEquals(AssistantGate.Checking, a.gate); assertNull(a.session)
         } finally { controller.pause().stop().destroy(); prefs.allowOnLockScreen = false; prefs.startWith = AssistantStart.Voice }
     }

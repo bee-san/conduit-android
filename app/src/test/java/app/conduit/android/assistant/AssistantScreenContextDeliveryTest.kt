@@ -109,7 +109,7 @@ class AssistantScreenContextDeliveryTest {
             var launched: Intent? = null
             ConduitVoiceInteractionSession(app).apply { testStore = store; startOverlay = { launched = it } }
                 .onShow(Bundle().apply { if (woken) putBoolean(AssistantActivity.EXTRA_WAKE, true) }, 0)
-            assertEquals(woken, launched?.getBooleanExtra(AssistantActivity.EXTRA_WAKE, false))
+            assertEquals(if (woken) AssistantActivity.WAKE_KEY else null, launched?.getStringExtra(AssistantActivity.EXTRA_WAKE))
         }
     }
 

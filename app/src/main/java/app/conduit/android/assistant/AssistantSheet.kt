@@ -374,7 +374,7 @@ private fun AssistantReadyContent(activity: AssistantActivity, reduceMotion: Boo
     var speakTyped by remember { mutableStateOf(prefs.speakTypedReplies) }
     // Opened again with nothing being said, it starts the way it is set to.
     LaunchedEffect(activity.returns) {
-        if (!lock && !speech.isHeld && !turn.isWaiting && !state.busy && draft.isBlank() && (hasMicPermission || !activity.startsWithVoice)) {
+        if (!lock && !speech.isHeld && !turn.isWaiting && !state.busy && (draft.isBlank() || activity.byWakePhrase) && (hasMicPermission || !activity.startsWithVoice)) {
             mode = if (!activity.startsWithVoice) AssistantMode.Keyboard else AssistantMode.Voice
         }
     }

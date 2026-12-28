@@ -113,6 +113,7 @@ class PcmRecorder(
         var index = startIndex
         var attemptStartedAt = System.currentTimeMillis()
         var sawAudio = false
+        var lastReadAt = attemptStartedAt
         while (capture.isRunning) {
             val r = capture.current() ?: return
             val n = try {
@@ -121,7 +122,10 @@ class PcmRecorder(
                 -1
             }
             if (!capture.isRunning) return
+            // It worked and then broke: without this, the loop would go on without a sound.
+            if (n <= 0 && sawAudio && System.currentTimeMillis() - lastReadAt >= MicInputPolicy.DEAD_INPUT_MILLIS) { reportDeadInput(); return }
             if (n > 0) {
+                lastReadAt = System.currentTimeMillis()
                 val level = rmsLevel(buffer, n)
                 if (level >= MicInputPolicy.MIN_ACTIVE_LEVEL) sawAudio = true
                 if (keepsAudio) synchronized(out) { out.write(buffer, n) }

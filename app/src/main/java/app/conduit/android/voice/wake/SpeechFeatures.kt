@@ -11,9 +11,10 @@ import kotlin.math.sin
  * are Kaldi's `fbank` with a Povey window, `snip_edges=false`, no dither and 20 to 7600 Hz, as sherpa-onnx computes them.
  */
 internal class SpeechFeatures {
-    /** Samples of the frame being filled. Kaldi centres the first frame 5 ms in, so 7.5 ms before the start count as silence. */
+    /** Samples of the frame being filled. The first one begins 7.5 ms before the sound, which Kaldi fills with its mirror image. */
     private val window = FloatArray(LENGTH)
-    private var filled = (LENGTH - SHIFT) / 2
+    private var filled = BEFORE
+    private var isFirst = true
     private val re = FloatArray(FFT)
     private val im = FloatArray(FFT)
 
@@ -22,6 +23,8 @@ internal class SpeechFeatures {
         for (i in 0 until count) {
             window[filled++] = samples[i] / 32768f
             if (filled < LENGTH) continue
+            if (isFirst) for (k in 0 until BEFORE) window[k] = window[2 * BEFORE - 1 - k]
+            isFirst = false
             onFrame(frame())
             window.copyInto(window, 0, SHIFT, LENGTH)
             filled = LENGTH - SHIFT
@@ -73,6 +76,7 @@ internal class SpeechFeatures {
         const val BINS = 80
         private const val LENGTH = 400
         private const val SHIFT = 160
+        private const val BEFORE = (LENGTH - SHIFT) / 2
         private const val FFT = 512
         private const val PRE_EMPHASIS = 0.97f
         private const val FLOOR = 1.1920929e-7f

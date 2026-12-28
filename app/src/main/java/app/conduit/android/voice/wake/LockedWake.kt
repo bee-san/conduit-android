@@ -69,11 +69,11 @@ class LockedWake internal constructor(
 
     /** Starts or stops listening to match what should be happening now. */
     fun refresh() {
-        handler.post {
-            val wanted = prefs.wakeWhileLocked && openAssistant != null
-            if (wanted != isWatching) if (wanted) watch() else unwatch()
-            listen(wanted && mayListen())
-        }
+        // At once where possible, so that it is over before Conduit speaks.
+        if (Looper.myLooper() != handler.looper) { handler.post(::refresh); return }
+        val wanted = prefs.wakeWhileLocked && openAssistant != null
+        if (wanted != isWatching) if (wanted) watch() else unwatch()
+        listen(wanted && mayListen())
     }
 
     internal fun mayListen(): Boolean =
@@ -89,12 +89,13 @@ class LockedWake internal constructor(
 
     /** The phrase was said. The assistant asks to unlock the phone first, and gets the microphone to itself for a while. */
     internal fun heard() {
+        if (!mayListen()) return
         rest(AFTER_PHRASE_MS)
         openAssistant?.invoke()
     }
 
-    /** No sound at all: the microphone is switched off in Android, or taken. Trying again at once would go on all night. */
-    internal fun microphoneIsDead() = rest(AFTER_SILENCE_MS)
+    /** No sound at all, as when the microphone is switched off in Android. Trying again at once would go on all night. */
+    internal fun cannotHear() = rest(AFTER_SILENCE_MS)
 
     private fun rest(millis: Long) {
         isResting = true

@@ -22,6 +22,6 @@ class WakePhraseTokensTest {
 
     @Test fun knowsWhichPhrasesItCanHear() {
         listOf("Hey Hermes", "What's up Jarvis", "Okay computer").forEach { assertTrue(it, WakePhraseTokens.canHear(it)) }
-        listOf("Hermes", "\u4f60\u597d Hermes", "Hey R2D2", "").forEach { assertFalse(it, WakePhraseTokens.canHear(it)) }
+        listOf("Hermes", "don't", "\u4f60\u597d Hermes", "Hey R2D2", "").forEach { assertFalse(it, WakePhraseTokens.canHear(it)) }
     }
 }

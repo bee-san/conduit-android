@@ -108,7 +108,8 @@ user's phrase; no sound is sent or saved. A notification with **Stop** shows
 the whole time, and by default it listens only while charging.
 **Demo video:** [FILL: leave an assistant chat → open another app → tap the
 bubble → ask a question → the ring shows it listening, then hear the
-answer. Then: turn on Listen while locked → lock the phone → the notification
+answer. Then: add a wake phrase →
+turn on Listen while locked → connect a charger → lock the phone → the notification
 → say the phrase → unlock → the assistant listens].
 
 ### Display over other apps (`SYSTEM_ALERT_WINDOW`)

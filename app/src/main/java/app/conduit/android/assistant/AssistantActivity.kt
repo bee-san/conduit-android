@@ -418,6 +418,8 @@ class AssistantActivity : FragmentActivity() {
         if (!leadsBack && !bubbleWaits) return false
         if (gate != AssistantGate.Ready || lockScreenMode || session == null || isFinishing || isAppLocked()) return false
         if (!leadsBack && isKeyguardLocked() && assistantPrefs.lockScreenAllowed(appLockEnabled())) return false
+        setIntent(intent)
+        turnScreenOn()
         asksToUnlock = isKeyguardLocked()
         token = intent.getStringExtra(EXTRA_TOKEN)
         token?.let { contextStore?.extendSession(it) }
@@ -448,8 +450,16 @@ class AssistantActivity : FragmentActivity() {
     }
 
     /** Opened by the wake phrase on a locked phone: it starts listening, whatever [AssistantStart] says. */
-    internal val byWakePhrase get() = intent?.getBooleanExtra(EXTRA_WAKE, false) == true
+    internal val byWakePhrase get() = intent?.getStringExtra(EXTRA_WAKE) == WAKE_KEY
     internal val startsWithVoice get() = byWakePhrase || assistantPrefs.startWith == AssistantStart.Voice
+
+    /** The wake phrase turns the screen on, for Android to ask to unlock. */
+    @Suppress("DEPRECATION")
+    private fun turnScreenOn() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) setTurnScreenOn(byWakePhrase)
+        else if (byWakePhrase) window.addFlags(WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
+    }
 
     private fun isKeyguardLocked() = AssistantActivityTestHooks.keyguardLocked ?: (keyguard?.isKeyguardLocked == true)
     private fun appLockEnabled() = AssistantActivityTestHooks.appLockEnabled ?: (savedCredentials()?.requireBiometric == true)
@@ -463,11 +473,11 @@ class AssistantActivity : FragmentActivity() {
         if (isFinishing) return
         val locked = isKeyguardLocked()
         // Anyone nearby can say the wake phrase, so it always asks to unlock, whatever the lock screen setting allows.
-        lockScreenMode = locked && !byWakePhrase && assistantPrefs.lockScreenAllowed(appLockEnabled())
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) { setShowWhenLocked(lockScreenMode); setTurnScreenOn(byWakePhrase) }
+        lockScreenMode = locked && intent?.hasExtra(EXTRA_WAKE) != true && assistantPrefs.lockScreenAllowed(appLockEnabled())
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) setShowWhenLocked(lockScreenMode)
         else if (lockScreenMode) window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
         else window.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1 && byWakePhrase) window.addFlags(WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
+        turnScreenOn()
         if (locked && !lockScreenMode) { gate = AssistantGate.Checking; dismissKeyguardThen(onDismissed = ::proceedAfterGate) }
         else proceedAfterGate()
     }
@@ -769,6 +779,8 @@ class AssistantActivity : FragmentActivity() {
         /** Set by what leads back to a reply already here. */
         const val EXTRA_RETURN = "assistant_return"
         const val EXTRA_WAKE = "assistant_wake"
+        /** What [EXTRA_WAKE] holds: other apps can open this activity too, but don't know it. */
+        internal val WAKE_KEY = java.util.UUID.randomUUID().toString()
         private const val EXTRA_LAUNCH_ID = "assistant_launch_id"
         private var live: WeakReference<AssistantActivity>? = null
 

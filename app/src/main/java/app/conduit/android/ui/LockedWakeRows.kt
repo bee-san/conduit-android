@@ -69,7 +69,7 @@ internal fun LockedWakeRows(app: ConduitApp, phrases: List<String>) {
     )
     if (!on) return
     val unheard = phrases.filterNot(WakePhraseTokens::canHear)
-    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (!isAssistant || !canNotify || unheard.isNotEmpty()) Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (!isAssistant) {
             SettingsNoticeBanner(message = tr("Set Conduit as the phone's assistant to use this."))
             ConduitAccentButton(tr("Set as default assistant"), { AssistantRole.openSettings(context) }, button, style = AccentButtonStyle.TONAL)

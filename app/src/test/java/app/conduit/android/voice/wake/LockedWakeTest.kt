@@ -130,9 +130,16 @@ class LockedWakeTest {
         assertTrue("nobody unlocked the phone", listening())
     }
 
+    @Test fun aPhraseThatComesTooLateDoesNothing() {
+        assertTrue(listening())
+        busy = true
+        wake.heard()
+        assertEquals(0, opened)
+    }
+
     @Test fun aDeadMicrophoneIsLeftAloneForAWhile() {
         assertTrue(listening())
-        wake.microphoneIsDead()
+        wake.cannotHear()
         wake.refresh()
         assertFalse(listening())
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(4))
@@ -143,10 +150,12 @@ class LockedWakeTest {
 
     @Test fun stopInTheNotificationTurnsItOff() {
         val service = Robolectric.buildService(LockedWakeService::class.java, Intent(LockedWakeService.ACTION_STOP)).create()
+        assertTrue(listening())
+        service.get().lockedWake = wake
         service.startCommand(0, 1)
         assertTrue(shadowOf(service.get()).isStoppedBySelf)
-        wake.turnOff()
         assertFalse(prefs.wakeWhileLocked)
+        wake.refresh()
         assertFalse(listening())
     }
 

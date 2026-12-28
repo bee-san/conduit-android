@@ -78,6 +78,7 @@ class WakePhraseSpotterTest {
 
     private companion object {
         val EXPECTED = mapOf(
+            0 to floatArrayOf(-4.302f, 1.309f, -3.726f, -6.39f, 0.795f, -4.327f, -4.219f, -3.64f, -4.366f, -3.243f),
             5 to floatArrayOf(-11.709f, -9.843f, 2.783f, -9.043f, 1.076f, -7.926f, -4.609f, -4.515f, -3.269f, -3.303f),
             20 to floatArrayOf(-14.942f, -11.63f, -11.345f, -8.668f, 1.15f, -5.613f, -5.452f, -5.075f, -4.45f, -2.726f),
         )
