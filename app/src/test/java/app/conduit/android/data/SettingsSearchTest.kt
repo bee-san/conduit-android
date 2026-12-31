@@ -161,6 +161,18 @@ class SettingsSearchTest {
     }
 
     @Test
+    fun `permissions page is found by the things it lists and by adb`() {
+        val results = SettingsSearchEngine.cardResults(
+            SettingsSearchIndexRegistry.cards(),
+            mapOf(PERMISSIONS to "Permissions"),
+            SettingsSearchIndexRegistry.pageFallbacks(),
+        )
+        for (query in listOf("permissions", "camera", "microphone", "location", "notifications", "contacts", "calendar", "adb")) {
+            assertTrue("expected '$query' to find Permissions", SettingsSearchEngine.search(results, query).any { it.page == PERMISSIONS })
+        }
+    }
+
+    @Test
     fun `cardResults filters page-scoped excluded cards and rows without affecting other pages`() {
         val cards = listOf(
             SettingsSearchCard(PHONE, "Other profiles", listOf("Share with this host's other profiles")),

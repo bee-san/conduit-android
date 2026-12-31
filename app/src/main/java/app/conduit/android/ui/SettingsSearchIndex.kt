@@ -109,6 +109,21 @@ object SettingsSearchIndexRegistry {
             cards(tr("Push transport"), tr("UnifiedPush distributors"), tr("Lock-screen privacy"), tr("App icon badge"),
                 tr("Notification types"), tr("End-to-end encryption"), tr("Paired gateways"), tr("Advanced · Push relay"), tr("Android Notification Channels"))
         }
+        with(PERMISSIONS) {
+            card(
+                tr("On this phone"),
+                tr("On this phone"),
+                tr("Camera"), tr("Microphone"), tr("Notifications"), tr("Location"), tr("Location all the time"),
+                tr("Contacts"), tr("Calendar"), tr("Health data"),
+                // Hidden words: "adb" should find the page where a permission only a computer can turn on shows its command.
+                choices = mapOf(tr("On this phone") to listOf("adb")),
+            )
+            card(
+                tr("Special access"),
+                tr("Show over other apps"), tr("Calls from Hermes"), tr("Alarms and reminders"),
+                tr("Read notifications"), tr("Change Do Not Disturb"), tr("Install updates"), tr("Run in the background"),
+            )
+        }
         APP_LANGUAGE.card(tr("App Language"), tr("System Default"))
         with(UPDATES) {
             cards(tr("What's new"), tr("App version"), tr("Release channel"))
