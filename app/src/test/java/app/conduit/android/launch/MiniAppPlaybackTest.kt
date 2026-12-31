@@ -254,6 +254,26 @@ class MiniAppPlaybackTest {
     )
 
     @Test
+    fun aSecondCallWaitingOnTheQuestionOnlyUpdatesTheControls() {
+        val activity = runningApp()
+        activity.page("""{"id":"1","device":"player","options":{"title":"Rain","position":1}}""")
+        waitUntil { question != null }
+        // The app's next call arrives while the user is still deciding the first one.
+        activity.page("""{"id":"2","device":"player","options":{"state":"paused","position":7}}""")
+        shadowOf(Looper.getMainLooper()).idle()
+        answer(AlertDialog.BUTTON_POSITIVE)
+        waitUntil { replies.size == 2 }
+        assertEquals("""{"id":"1","ok":true,"stops":true}""", replies.first { it.optString("id") == "1" }.toString())
+        assertTrue(replies.first { it.optString("id") == "2" }.getBoolean("ok"))
+        // One set of controls: the second call updated them instead of replacing the first call's.
+        assertEquals(listOf<Context>(activity), started)
+        assertEquals(7_000L, MiniAppPlayback.state!!.positionMs)
+        assertFalse(MiniAppPlayback.state!!.playing)
+        MiniAppPlayback.act(MiniAppPlayback.PLAY)
+        waitUntil { replies.any { it.optString("id") == "1" && it.has("event") } }
+    }
+
+    @Test
     fun aTapOnThePlaybackNotificationDoesNotReloadThePage() {
         val activity = runningApp()
         allow(MiniAppFeature.PLAYER)

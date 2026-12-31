@@ -115,6 +115,10 @@ class MiniAppDevice(
             }
             val refused = asking.withLock { refusal(feature, options) }
             if (refused != null) return@launch reply(failure(call, refused))
+            if (feature == MiniAppFeature.PLAYER && running.any { it.feature == MiniAppFeature.PLAYER }) {
+                // Another call for this app started the controls while this one waited: it only changes them.
+                return@launch reply(playerReply(call, options, done) ?: done.put("value", JSONObject.NULL))
+            }
             if (feature == MiniAppFeature.SCAN) {
                 val code = scan()
                 return@launch reply(lost(feature)?.let { failure(call, it) } ?: done.put("value", code ?: JSONObject.NULL))

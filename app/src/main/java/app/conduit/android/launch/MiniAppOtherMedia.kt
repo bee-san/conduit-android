@@ -87,14 +87,15 @@ object MiniAppOtherMedia {
 
     /**
      * Whether a session that advertises [actions] can take [op]; a session that
-     * advertises nothing (no playback state) can take none. Play and pause are
-     * also offered by ACTION_PLAY_PAUSE alone.
+     * advertises nothing (no playback state) can take none. ACTION_PLAY_PAUSE is
+     * a toggle and doesn't promise that play or pause alone works, so each needs
+     * its own action.
      */
     internal fun offers(actions: Long?, op: String): Boolean {
         if (actions == null) return false
         return when (op) {
-            "play" -> actions and (PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PLAY_PAUSE) != 0L
-            "pause" -> actions and (PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE) != 0L
+            "play" -> actions and PlaybackState.ACTION_PLAY != 0L
+            "pause" -> actions and PlaybackState.ACTION_PAUSE != 0L
             "next" -> actions and PlaybackState.ACTION_SKIP_TO_NEXT != 0L
             "previous" -> actions and PlaybackState.ACTION_SKIP_TO_PREVIOUS != 0L
             "seek" -> actions and PlaybackState.ACTION_SEEK_TO != 0L

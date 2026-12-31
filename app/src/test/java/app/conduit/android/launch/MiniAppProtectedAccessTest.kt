@@ -342,7 +342,9 @@ class MiniAppProtectedAccessTest {
         // A session that advertises nothing, or only play and pause, refuses what it doesn't offer.
         assertFalse(MiniAppOtherMedia.offers(null, "play"))
         assertTrue(MiniAppOtherMedia.offers(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE, "play"))
-        assertTrue(MiniAppOtherMedia.offers(PlaybackState.ACTION_PLAY_PAUSE, "pause"))
+        // ACTION_PLAY_PAUSE is a toggle only: neither play nor pause can be sent on it alone.
+        assertFalse(MiniAppOtherMedia.offers(PlaybackState.ACTION_PLAY_PAUSE, "play"))
+        assertFalse(MiniAppOtherMedia.offers(PlaybackState.ACTION_PLAY_PAUSE, "pause"))
         assertFalse(MiniAppOtherMedia.offers(PlaybackState.ACTION_PLAY, "next"))
         assertFalse(MiniAppOtherMedia.offers(PlaybackState.ACTION_PLAY, "seek"))
         assertTrue(MiniAppOtherMedia.offers(PlaybackState.ACTION_SKIP_TO_NEXT, "next"))
