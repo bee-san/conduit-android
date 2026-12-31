@@ -64,6 +64,11 @@ object MiniAppPlayback {
     @Volatile
     private var finished: (() -> Unit)? = null
 
+    /** When [state]'s position was sampled ([SystemClock.elapsedRealtime], ms), for Android's clock between reports. Main thread only. */
+    @Volatile
+    internal var positionAtMs: Long = 0
+        private set
+
     /** The running service, while it is up. Main thread only. */
     internal var shown: MiniAppPlaybackService? = null
 
@@ -85,6 +90,8 @@ object MiniAppPlayback {
         next: State,
         onControl: ((String, Long?) -> Unit)? = null,
         onFinished: (() -> Unit)? = null,
+        /** When [next]'s position was sampled; null keeps the previous sample's time when only the title or artist changed. */
+        atMs: Long? = null,
     ): String? {
         val current = state
         if (current != null && (current.id != next.id || current.instance != next.instance)) {
@@ -94,6 +101,11 @@ object MiniAppPlayback {
         state = next
         if (onControl != null) control = onControl
         if (onFinished != null) finished = onFinished
+        if (starting || atMs != null) {
+            positionAtMs = atMs ?: SystemClock.elapsedRealtime()
+        } else if (next.positionMs != current.positionMs || next.playing != current.playing) {
+            positionAtMs = SystemClock.elapsedRealtime()
+        }
         if (starting) {
             if (runCatching { service(context) }.isFailure) {
                 failed()
@@ -128,6 +140,7 @@ object MiniAppPlayback {
         state = null
         control = null
         finished = null
+        positionAtMs = 0
         shown?.show()
     }
 
@@ -140,14 +153,28 @@ object MiniAppPlayback {
         val endedByUser = finished
         val current = state
         val ended = action == STOP
+        val now = SystemClock.elapsedRealtime()
         when (action) {
             STOP -> leave()
-            PLAY, PAUSE -> {
-                state = current?.copy(playing = action == PLAY)
+            PLAY -> {
+                state = current?.copy(playing = true)
+                positionAtMs = now
+                shown?.show()
+            }
+            PAUSE -> {
+                if (current != null) {
+                    // How far it got since the page last said where it was.
+                    val reached = if (current.playing) current.positionMs + (now - positionAtMs).coerceAtLeast(0L) else current.positionMs
+                    state = current.copy(playing = false, positionMs = if (current.durationMs > 0) reached.coerceAtMost(current.durationMs) else reached)
+                    positionAtMs = now
+                }
                 shown?.show()
             }
             SEEK -> {
-                if (current != null && positionMs != null) state = current.copy(positionMs = positionMs)
+                if (current != null && positionMs != null) {
+                    state = current.copy(positionMs = positionMs)
+                    positionAtMs = now
+                }
                 shown?.show()
             }
         }
@@ -166,6 +193,7 @@ object MiniAppPlayback {
         state = null
         control = null
         finished = null
+        positionAtMs = 0
         shown = null
     }
 }
@@ -270,7 +298,8 @@ class MiniAppPlaybackService : Service() {
                 if (now.playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
                 if (now.positionMs > 0) now.positionMs else PlaybackState.PLAYBACK_POSITION_UNKNOWN,
                 if (now.playing) 1f else 0f,
-                SystemClock.elapsedRealtime(),
+                // The moment the page's position was taken, so Android's own clock carries it on and a title change doesn't restart it.
+                MiniAppPlayback.positionAtMs.takeIf { it > 0 } ?: SystemClock.elapsedRealtime(),
             )
             .setActions(actions)
             .build()

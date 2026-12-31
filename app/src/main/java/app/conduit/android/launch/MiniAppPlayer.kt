@@ -1,6 +1,7 @@
 package app.conduit.android.launch
 
 import android.app.Activity
+import android.os.SystemClock
 import app.conduit.android.data.MiniAppLimits
 import app.conduit.android.data.MiniAppParse
 import app.conduit.android.data.MiniAppRecord
@@ -18,16 +19,20 @@ internal class MiniAppPlayer(private val activity: Activity, private val loaded:
     /** Sends this call's controls to its page; kept so a later update hears the same call and an old one is told apart. */
     private var controls: ((String, Long?) -> Unit)? = null
 
+    /** Ends this call when the user presses Stop on the lock screen; kept for a retry after Android refused to promote the service. */
+    private var finished: (() -> Unit)? = null
+
     /**
      * Starts the controls and sends each control the user presses to [send].
      * Gives what ends them; the page calls it, or calls `player({ state:
      * 'stopped' })`, when its sound has ended. [finished] runs when the user
      * presses Stop on the lock screen or in the notification.
      */
-    fun start(options: JSONObject, send: (JSONObject) -> Unit, finished: () -> Unit = {}): () -> Unit {
+    fun start(options: JSONObject, send: (JSONObject) -> Unit, ended: () -> Unit = {}): () -> Unit {
         val mine = sendTo(send)
         controls = mine
-        val why = MiniAppPlayback.update(activity, read(options), mine, finished)
+        finished = ended
+        val why = MiniAppPlayback.update(activity, read(options), mine, ended)
         if (why != null) throw MiniAppRefusal(why)
         return { MiniAppPlayback.stop(activity, loaded.id, loaded.instance, mine) }
     }
@@ -35,7 +40,13 @@ internal class MiniAppPlayer(private val activity: Activity, private val loaded:
     /** Changes the controls the page already has, keeping what this call leaves out; null when done, else why not. */
     fun update(options: JSONObject): String? {
         val current = MiniAppPlayback.state
-        return MiniAppPlayback.update(activity, read(if (current == null) options else merged(options, current)), controls)
+        return MiniAppPlayback.update(
+            activity,
+            read(if (current == null) options else merged(options, current)),
+            controls,
+            finished,
+            if (options.has("position")) SystemClock.elapsedRealtime() else null,
+        )
     }
 
     /** This call's [options] over [current], for anything the page left out. */

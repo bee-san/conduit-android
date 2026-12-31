@@ -217,6 +217,11 @@ class MiniAppPlaybackTest {
         waitUntil { replies.size == seen + 2 }
         ok(replies.last())
         assertNull(MiniAppPlayback.state)
+        // Saying it again once the controls are gone is a no-op, not a refused call.
+        activity.page("""{"id":"3b","device":"player","options":{"state":"stopped"}}""")
+        waitUntil { replies.size == seen + 3 }
+        ok(replies.last())
+        assertNull(MiniAppPlayback.state)
         ReflectionHelpers.callInstanceMethod<Unit>(activity, "onStart")
         shadowOf(Looper.getMainLooper()).idle()
 

@@ -33,17 +33,20 @@ object MiniAppOtherMedia {
     @Volatile
     var control: (Context, String?, String, Long?) -> Boolean = ::press
 
-    /** The sessions of other apps: Conduit's own, such as a mini app's player, are left out. */
     private fun controllers(context: Context): List<MediaController>? {
         val manager = context.getSystemService(MediaSessionManager::class.java) ?: return null
         val listener = ComponentName(context, MiniAppNotificationListener::class.java)
-        return runCatching { manager.getActiveSessions(listener) }.getOrNull()?.filter { it.packageName != context.packageName }
+        return runCatching { manager.getActiveSessions(listener) }.getOrNull()
     }
 
-    private fun readNow(context: Context): List<MiniAppMedia>? = controllers(context)?.map { describe(context, it) }
+    private fun readNow(context: Context): List<MiniAppMedia>? =
+        controllers(context)?.let { all -> others(all, { it.packageName }, context.packageName).map { describe(context, it) } }
 
-    /** The sessions of other apps in [now], leaving out Conduit's own (such as a mini app's player). */
-    internal fun others(packageName: String, now: List<MiniAppMedia>): List<MiniAppMedia> = now.filter { it.packageName != packageName }
+    /**
+     * [all] without Conduit's own sessions (a mini app's player, Read Aloud), so
+     * only other apps' sound is listed and controlled.
+     */
+    internal fun <T> others(all: List<T>, packageOf: (T) -> String, own: String): List<T> = all.filter { packageOf(it) != own }
 
     private fun describe(context: Context, controller: MediaController): MiniAppMedia {
         val metadata = controller.metadata
@@ -65,7 +68,8 @@ object MiniAppOtherMedia {
     }
 
     private fun press(context: Context, packageName: String?, op: String, positionMs: Long?): Boolean {
-        val target = controllers(context)?.firstOrNull { packageName == null || it.packageName == packageName } ?: return false
+        val target = controllers(context)?.let { others(it, { c -> c.packageName }, context.packageName) }
+            ?.firstOrNull { packageName == null || it.packageName == packageName } ?: return false
         // A control the session doesn't offer would do nothing, so it is refused instead of reported done.
         if (!offers(target.playbackState?.actions, op)) return false
         val controls = target.transportControls

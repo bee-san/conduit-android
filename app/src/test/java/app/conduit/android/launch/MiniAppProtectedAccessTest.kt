@@ -350,7 +350,7 @@ class MiniAppProtectedAccessTest {
         // Conduit's own session (a mini app's player) is never listed as another app's.
         val mine = MiniAppMedia("Conduit", "app.conduit.android", "Rain", "", true, 1_000, 60_000)
         val theirs = MiniAppMedia("Music", "com.music", "Song", "Band", true, 0, 0)
-        assertEquals(listOf(theirs), MiniAppOtherMedia.others("app.conduit.android", listOf(mine, theirs)))
+        assertEquals(listOf(theirs), MiniAppOtherMedia.others(listOf(mine, theirs), { it.packageName }, "app.conduit.android"))
     }
 
     @Test

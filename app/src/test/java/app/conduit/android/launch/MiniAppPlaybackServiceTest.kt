@@ -9,6 +9,7 @@ import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.PlaybackState
 import android.os.Looper
+import android.os.SystemClock
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -48,7 +49,9 @@ class MiniAppPlaybackServiceTest {
     }
 
     private fun begin(): ServiceController<MiniAppPlaybackService> {
-        assertNull(MiniAppPlayback.update(app, playing) { action, positionMs -> asked += if (positionMs == null) action else "$action $positionMs" })
+        assertNull(
+            MiniAppPlayback.update(app, playing, onControl = { action, positionMs -> asked += if (positionMs == null) action else "$action $positionMs" }),
+        )
         return Robolectric.buildService(MiniAppPlaybackService::class.java).create().startCommand(0, 1)
     }
 
@@ -124,6 +127,29 @@ class MiniAppPlaybackServiceTest {
         assertNull(MiniAppPlayback.state)
         shadowOf(Looper.getMainLooper()).idle()
         assertTrue(shadowOf(service.get()).isStoppedBySelf)
+    }
+
+    @Test
+    fun thePositionClockFollowsThePagesReports() {
+        val service = begin()
+        val at = MiniAppPlayback.positionAtMs
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(30))
+        // Only the title changed: the position keeps its own sample time, so Android's clock carries it on rather than restarting it.
+        assertNull(MiniAppPlayback.update(app, playing.copy(title = "Rain (remix)")))
+        assertEquals(at, MiniAppPlayback.positionAtMs)
+        assertEquals(at, service.get().playbackState(MiniAppPlayback.state!!).lastPositionUpdateTime)
+        assertEquals(12_000L, MiniAppPlayback.state!!.positionMs)
+
+        // Pause shows where the sound has got to, 12 s + 30 s in, before the page answers.
+        service.get().controls.onPause()
+        assertEquals(42_000L, MiniAppPlayback.state!!.positionMs)
+        assertTrue(MiniAppPlayback.positionAtMs > at)
+        // A reported position is taken as sampled then.
+        val now = MiniAppPlayback.positionAtMs
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(5))
+        assertNull(MiniAppPlayback.update(app, playing.copy(playing = false, positionMs = 5_000), atMs = SystemClock.elapsedRealtime()))
+        assertEquals(SystemClock.elapsedRealtime(), MiniAppPlayback.positionAtMs)
+        assertTrue(MiniAppPlayback.positionAtMs > now)
     }
 
     @Test

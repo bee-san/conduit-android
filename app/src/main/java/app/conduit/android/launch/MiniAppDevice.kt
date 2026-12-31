@@ -102,10 +102,16 @@ class MiniAppDevice(
         val options = message.optJSONObject("options") ?: JSONObject()
         calls.launch {
             val done = JSONObject().put("id", call).put("ok", true)
-            if (feature == MiniAppFeature.PLAYER && running.any { it.feature == MiniAppFeature.PLAYER }) {
+            if (feature == MiniAppFeature.PLAYER && (running.any { it.feature == MiniAppFeature.PLAYER } || options.optString("state") == "stopped")) {
                 // An app that has the controls changes or ends them while its sound goes on in the background, with no new question.
                 val why = unusable() ?: if (answer(feature) != true) notAllowed() else null
-                return@launch reply(if (why != null) failure(call, why) else playerReply(call, options, done) ?: done)
+                return@launch reply(
+                    when {
+                        why != null -> failure(call, why)
+                        // A stop after the controls already ended (on the lock screen, or earlier) is simply done.
+                        else -> playerReply(call, options, done) ?: done.put("value", JSONObject.NULL)
+                    },
+                )
             }
             val refused = asking.withLock { refusal(feature, options) }
             if (refused != null) return@launch reply(failure(call, refused))
