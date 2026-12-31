@@ -48,7 +48,9 @@ class MiniAppPlaybackServiceTest {
     }
 
     private fun begin(): ServiceController<MiniAppPlaybackService> {
-        assertNull(MiniAppPlayback.update(app, playing) { action, positionMs -> asked += if (positionMs == null) action else "$action $positionMs" })
+        assertNull(
+            MiniAppPlayback.update(app, playing, onControl = { action, positionMs -> asked += if (positionMs == null) action else "$action $positionMs" }),
+        )
         return Robolectric.buildService(MiniAppPlaybackService::class.java).create().startCommand(0, 1)
     }
 

@@ -150,7 +150,7 @@ class MiniAppPlaybackTest {
         assertNull(MiniAppPlayback.state)
 
         // The page playing again is a new call: it gets its own stop function and hears the controls from now on.
-        activity.page("""{"id":"3","device":"player","options":{"state":"playing","position":2}}""")
+        activity.page("""{"id":"3","device":"player","options":{"title":"Rain","state":"playing","position":2}}""")
         waitUntil { replies.size == 7 }
         assertEquals("""{"id":"3","ok":true,"stops":true}""", replies.last().toString())
         assertEquals(2, started.size)
