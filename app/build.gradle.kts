@@ -22,6 +22,7 @@ android {
         applicationId = "app.conduit.android"
         minSdk = 26
         targetSdk = 36
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = 28
         versionName = "0.3.1-rc4"
     }
@@ -103,6 +104,10 @@ kotlin {
 }
 
 dependencies {
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
+    androidTestImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     implementation(platform(libs.compose.bom))
     implementation(libs.material3)
     implementation(libs.material.icons.extended)
