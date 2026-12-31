@@ -2899,7 +2899,8 @@ at the top:
   **Workspace**, and **Artifacts**.
 - **People** — **Bot directory** (group hidden when empty).
 - **This app** — **Profiles**, **Appearance**, **Notifications**, plus
-  Android-only **App Language**, **Biometric Lock**, and **Updates**.
+  Android-only **Permissions**, **App Language**, **Biometric Lock**, and
+  **Updates**.
 - **Server & help** — **Connection** (with live status dot), **Saved
   Dashboards**, **Connection Setup**, **Help & privacy**, **Conduit for
   desktop**, **Diagnostics**, and **Sign Out of This Dashboard**.
@@ -2912,6 +2913,34 @@ opens the target page, scrolls to the matching card or row (including
 off-screen `LazyColumn` items and async-loaded profile settings), briefly
 highlights it with an accent border (honoring Reduce Motion), and moves
 accessibility focus to it.
+
+## Permissions
+
+**Settings > This app > Permissions** (Android only; iOS has no counterpart) is
+one page listing what Conduit can use on the phone, whether Android allows it
+now, and where to allow it:
+
+- **On this phone** — camera, microphone, notifications, location, location all
+  the time, contacts, calendar, and Health data. **Allow** asks Android's own
+  prompt for the permissions the row needs: contacts and calendar each ask for
+  reading and writing together. When Android will not ask again, the row says so
+  and offers **Open phone settings** (this app's page in Android's settings).
+  Location all the time asks in a dialog on Android 10 and opens this app's
+  settings on Android 11 and newer. Health data opens **Settings > Health**.
+- **Special access** — show over other apps, calls from Hermes, alarms and
+  reminders, read notifications, change Do Not Disturb, install updates, and run
+  in the background. Each opens its screen in Android's settings.
+- **From a computer** — a permission only a computer with adb can grant shows
+  its exact command in a copyable, selectable box. No such permission is
+  declared today, so the group stays hidden until one is.
+
+Each row shows its state in plain words (**Allowed**, **Allowed all the time**,
+**Only while the app is open**, **Not allowed**, or **Can't be checked on this
+phone**) and refreshes whenever the page is shown again. Install-time
+permissions with no switch to flip, such as network access and vibration, are
+left out, as is anything the app does not declare (for example nearby devices or
+files). Strings for this page are Android-only English until iOS has matching
+text. Typing `adb` in Settings search also finds this page.
 
 ## In-App Updates
 

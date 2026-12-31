@@ -624,12 +624,15 @@ private fun InstallProgress(
     }
 }
 
+/** A copyable command in a monospaced box; [caption] introduces it, or is omitted when null. */
 @Composable
-private fun CommandBox(command: String) {
+internal fun CommandBox(command: String, caption: String? = tr("Or run this on the host:")) {
     val context = LocalContext.current
     val view = LocalView.current
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(tr("Or run this on the host:"), color = ConduitColors.TextSecondary, style = MaterialTheme.typography.labelMedium)
+        if (!caption.isNullOrBlank()) {
+            Text(caption, color = ConduitColors.TextSecondary, style = MaterialTheme.typography.labelMedium)
+        }
         Row(
             modifier = Modifier.fillMaxWidth().codeSurface().padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.Top,
